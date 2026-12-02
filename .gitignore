@@ -1,0 +1,37 @@
+# Local-only documentation, agent rules, skills, and MCP configs
+*.md
+!/README.md
+reqs/
+.agents/
+.agent/
+_agents/
+_agent/
+.claude/
+.cursor/
+.gemini/
+mcp_config.json
+.mcp.json
+
+# Dependencies
+node_modules/
+
+# Next.js / Vercel
+.next/
+out/
+.vercel/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Testing & Playwright artifacts
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
