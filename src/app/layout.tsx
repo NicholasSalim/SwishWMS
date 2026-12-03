@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AppPreferencesProvider } from "@/components/providers/app-preferences";
 import { idMessages } from "@/i18n/id";
 import "./globals.css";
 
@@ -7,14 +8,31 @@ export const metadata: Metadata = {
   description: idMessages.app.description,
 };
 
+const themeInitScript = `
+(function() {
+  try {
+    var saved = localStorage.getItem('swish_wms_theme');
+    var isDark = saved !== 'light';
+    document.documentElement.classList.toggle('dark', isDark);
+  } catch (e) {
+    document.documentElement.classList.add('dark');
+  }
+})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
-      <body className="min-h-screen antialiased">{children}</body>
+    <html lang="id" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-dvh antialiased">
+        <AppPreferencesProvider>{children}</AppPreferencesProvider>
+      </body>
     </html>
   );
 }

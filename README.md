@@ -9,7 +9,7 @@ Sistem Manajemen Gudang (Warehouse Management System) untuk operasional gudang i
 - **Database**: PostgreSQL + Prisma ORM
 - **Validasi**: Zod
 - **Pengujian**: Vitest (unit/integrasi) & Playwright (E2E)
-- **CI/CD & Deployment**: GitHub Actions + Vercel
+- **CI/CD & Deployment**: GitHub Actions + Netlify
 
 ## Pengembangan Lokal
 

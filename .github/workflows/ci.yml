@@ -63,6 +63,9 @@ jobs:
       - name: Apply Prisma migrations
         run: pnpm prisma:migrate:deploy
 
+      - name: Verify Prisma seed
+        run: pnpm prisma:seed
+
       - name: Run unit & integration tests
         run: pnpm test
 

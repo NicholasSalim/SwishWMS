@@ -7,3 +7,211 @@ datasource db {
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
+
+enum UserStatus {
+  PENDING_ACTIVATION
+  ACTIVE
+  DEACTIVATED
+}
+
+enum AccountTokenType {
+  ACCOUNT_ACTIVATION
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+}
+
+model User {
+  id                 String     @id @default(cuid())
+  employeeCode       String     @unique @map("employee_code")
+  email              String     @unique
+  pendingEmail       String?    @map("pending_email")
+  fullName           String     @map("full_name")
+  passwordHash       String?    @map("password_hash")
+  status             UserStatus @default(PENDING_ACTIVATION)
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  activatedAt        DateTime?  @map("activated_at")
+  deactivatedAt      DateTime?  @map("deactivated_at")
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+
+  sessions   Session[]
+  roles      UserRole[]
+  warehouses UserWarehouse[]
+  tokens     AccountToken[]
+  auditLogs  AuditLog[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model Session {
+  id            String    @id @default(cuid())
+  userId        String    @map("user_id")
+  tokenHash     String    @unique @map("token_hash")
+  ipAddress     String?   @map("ip_address")
+  userAgent     String?   @map("user_agent")
+  lastActiveAt  DateTime  @default(now()) @map("last_active_at")
+  expiresAt     DateTime  @map("expires_at")
+  revokedAt     DateTime? @map("revoked_at")
+  revokedReason String?   @map("revoked_reason")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  resource    String
+  action      String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  roles RolePermission[]
+
+  @@index([resource])
+  @@map("permissions")
+}
+
+model UserRole {
+  userId     String   @map("user_id")
+  roleId     String   @map("role_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String   @map("role_id")
+  permissionId String   @map("permission_id")
+  grantedAt    DateTime @default(now()) @map("granted_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model Warehouse {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  address   String?
+  timezone  String   @default("Asia/Jakarta")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  users     UserWarehouse[]
+  auditLogs AuditLog[]
+
+  @@index([isActive])
+  @@map("warehouses")
+}
+
+model UserWarehouse {
+  userId      String   @map("user_id")
+  warehouseId String   @map("warehouse_id")
+  assignedAt  DateTime @default(now()) @map("assigned_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@id([userId, warehouseId])
+  @@index([warehouseId])
+  @@map("user_warehouses")
+}
+
+model AccountToken {
+  id          String           @id @default(cuid())
+  userId      String           @map("user_id")
+  type        AccountTokenType
+  tokenHash   String           @unique @map("token_hash")
+  targetEmail String?          @map("target_email")
+  expiresAt   DateTime         @map("expires_at")
+  usedAt      DateTime?        @map("used_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("account_tokens")
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorId      String?  @map("actor_id")
+  action       String
+  entityType   String   @map("entity_type")
+  entityId     String?  @map("entity_id")
+  warehouseId  String?  @map("warehouse_id")
+  beforeJson   Json?    @map("before_json")
+  afterJson    Json?    @map("after_json")
+  metadataJson Json?    @map("metadata_json")
+  ipAddress    String?  @map("ip_address")
+  userAgent    String?  @map("user_agent")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  actor     User?      @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  warehouse Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@index([warehouseId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model RateLimitEntry {
+  id          String   @id @default(cuid())
+  bucketKey   String   @unique @map("bucket_key")
+  count       Int      @default(0)
+  windowStart DateTime @map("window_start")
+  expiresAt   DateTime @map("expires_at")
+
+  @@index([expiresAt])
+  @@map("rate_limit_entries")
+}
+
+model IdempotencyKey {
+  id           String   @id @default(cuid())
+  actorId      String   @map("actor_id")
+  action       String
+  key          String
+  requestHash  String   @map("request_hash")
+  statusCode   Int?     @map("status_code")
+  responseJson Json?    @map("response_json")
+  expiresAt    DateTime @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([actorId, action, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
