@@ -1,0 +1,145 @@
+"use client";
+
+import Link from "next/link";
+import { ArrowUpRight, FileClock, Settings, Users } from "lucide-react";
+import { useAppPreferences } from "@/components/providers/app-preferences";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+
+interface DashboardClientProps {
+  fullName: string;
+  employeeCode: string;
+  roles: readonly string[];
+  warehousesCount: number;
+  permissionsCount: number;
+  canReadEmployees: boolean;
+  canReadAuditLogs: boolean;
+}
+
+export function DashboardClient({
+  fullName,
+  employeeCode,
+  roles,
+  warehousesCount,
+  permissionsCount,
+  canReadEmployees,
+  canReadAuditLogs,
+}: DashboardClientProps) {
+  const { messages } = useAppPreferences();
+
+  const quickLinks: Array<{
+    title: string;
+    href: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [];
+
+  if (canReadEmployees) {
+    quickLinks.push({
+      title: messages.nav.employees,
+      href: "/admin/employees",
+      icon: Users,
+    });
+  }
+
+  if (canReadAuditLogs) {
+    quickLinks.push({
+      title: messages.nav.auditLogs,
+      href: "/admin/audit-logs",
+      icon: FileClock,
+    });
+  }
+
+  quickLinks.push({
+    title: messages.nav.accountSettings,
+    href: "/settings/account",
+    icon: Settings,
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">
+            {messages.dashboard.title}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {fullName} ·{" "}
+            <span className="font-mono text-xs">{employeeCode}</span>
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {roles.map((role) => (
+            <Badge key={role} variant="secondary">
+              {role}
+            </Badge>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <CardHeader className="pb-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {messages.dashboard.activeRoles}
+            </span>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-semibold tabular-nums">
+              {roles.length}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {messages.dashboard.assignedWarehouses}
+            </span>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-semibold tabular-nums">
+              {warehousesCount}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {messages.dashboard.activePermissions}
+            </span>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-semibold tabular-nums">
+              {permissionsCount}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <section className="space-y-3">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-muted-foreground">
+          {messages.dashboard.quickAccess}
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {quickLinks.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link key={item.href} href={item.href} className="group block">
+                <Card className="transition-colors group-hover:bg-accent/60">
+                  <CardContent className="flex items-center justify-between p-4">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground group-hover:text-foreground">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="text-sm font-medium">{item.title}</span>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
+                  </CardContent>
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
