@@ -10,7 +10,7 @@ export default async function RootPage() {
   }
 
   if (session.actor.mustChangePassword) {
-    redirect("/change-password");
+    redirect("/settings/account");
   }
 
   redirect("/dashboard");

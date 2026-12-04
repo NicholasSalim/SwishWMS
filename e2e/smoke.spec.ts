@@ -20,7 +20,7 @@ test("auth pages render cleanly, toggle password visibility, and block token pag
 }) => {
   await page.goto("/login");
   await expect(page.getByLabel("Email Terdaftar")).toBeVisible();
-  const passwordField = page.getByLabel("Kata Sandi");
+  const passwordField = page.getByLabel("Kata Sandi", { exact: true });
   await expect(passwordField).toBeVisible();
   await expect(passwordField).toHaveAttribute("type", "password");
 
@@ -73,9 +73,6 @@ test("protected pages redirect unauthenticated users to /login and protected API
   expect((await request.get("/api/v1/audit-logs")).status()).toBe(401);
 
   await page.goto("/dashboard");
-  await expect(page).toHaveURL(/\/login$/);
-
-  await page.goto("/change-password");
   await expect(page).toHaveURL(/\/login$/);
 
   await page.goto("/settings/account");

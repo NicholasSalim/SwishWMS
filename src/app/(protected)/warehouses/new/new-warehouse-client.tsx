@@ -1,0 +1,145 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { useAppPreferences } from "@/components/providers/app-preferences";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+export function NewWarehouseClient() {
+  const router = useRouter();
+  const { messages } = useAppPreferences();
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [timezone, setTimezone] = useState("Asia/Jakarta");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/v1/warehouses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code,
+          name,
+          address: address.trim() || undefined,
+          timezone,
+        }),
+      });
+      const json = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setError(json.error?.message ?? messages.warehouses.createError);
+        return;
+      }
+      router.push("/warehouses");
+      router.refresh();
+    } catch {
+      setError(messages.common.networkError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <Link
+          href="/warehouses"
+          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>{messages.warehouses.backToWarehouses}</span>
+        </Link>
+        <h1 className="text-xl font-semibold tracking-tight">
+          {messages.warehouses.addWarehouse}
+        </h1>
+      </div>
+
+      {error ? <Alert variant="error">{error}</Alert> : null}
+
+      <Card className="p-6 sm:p-8">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="code">{messages.warehouses.fieldCode}</Label>
+                <Input
+                  id="code"
+                  placeholder="WH02"
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="name">{messages.warehouses.fieldName}</Label>
+                <Input
+                  id="name"
+                  placeholder="Gudang Cabang Surabaya"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="address">
+                  {messages.warehouses.fieldAddress}
+                </Label>
+                <Input
+                  id="address"
+                  placeholder="Jl. Industri No. 10, Surabaya"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="timezone">
+                  {messages.warehouses.fieldTimezone}
+                </Label>
+                <select
+                  id="timezone"
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  className="flex h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
+                >
+                  <option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>
+                  <option value="Asia/Makassar">Asia/Makassar (WITA)</option>
+                  <option value="Asia/Jayapura">Asia/Jayapura (WIT)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 border-t border-border pt-5">
+            <Button type="submit" disabled={submitting}>
+              {submitting
+                ? messages.common.saving
+                : messages.warehouses.submitCreate}
+            </Button>
+            <Link
+              href="/warehouses"
+              className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              {messages.common.cancel}
+            </Link>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}

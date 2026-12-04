@@ -14,7 +14,7 @@ export default async function EditEmployeePage({
     redirect("/login");
   }
   if (session.actor.mustChangePassword) {
-    redirect("/change-password");
+    redirect("/settings/account");
   }
 
   if (!hasPermission(session.actor, "employee:update")) {

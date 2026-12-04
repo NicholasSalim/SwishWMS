@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Building2,
   Check,
   ChevronRight,
   ChevronsUpDown,
@@ -12,11 +13,14 @@ import {
   LayoutDashboard,
   LogOut,
   Moon,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
   Sun,
+  Truck,
   Users,
+  Warehouse,
 } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { cn } from "@/lib/utils";
@@ -27,6 +31,8 @@ interface AppSidebarShellProps {
     employeeCode: string;
     email: string;
   };
+  canReadWarehouses: boolean;
+  canReadMasterData: boolean;
   canReadEmployees: boolean;
   canReadAuditLogs: boolean;
   children: React.ReactNode;
@@ -43,6 +49,8 @@ function getInitials(name: string): string {
 
 export function AppSidebarShell({
   actor,
+  canReadWarehouses,
+  canReadMasterData,
   canReadEmployees,
   canReadAuditLogs,
   children,
@@ -116,6 +124,30 @@ export function AppSidebarShell({
       label: messages.nav.dashboard,
       icon: LayoutDashboard,
       visible: true,
+    },
+    {
+      href: "/warehouses",
+      label: messages.nav.warehouses,
+      icon: Warehouse,
+      visible: canReadWarehouses,
+    },
+    {
+      href: "/products",
+      label: messages.nav.products,
+      icon: Package,
+      visible: canReadMasterData,
+    },
+    {
+      href: "/suppliers",
+      label: messages.nav.suppliers,
+      icon: Truck,
+      visible: canReadMasterData,
+    },
+    {
+      href: "/customers",
+      label: messages.nav.customers,
+      icon: Building2,
+      visible: canReadMasterData,
     },
     {
       href: "/admin/employees",

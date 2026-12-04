@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { hashPassword, validatePasswordPolicy } from "../src/server/security/password";
 import { INITIAL_ROLES, PERMISSION_CATALOG } from "../src/server/security/permissions";
+import { seedMasterData } from "./seed-master-data";
 
 const prisma = new PrismaClient();
 
@@ -129,6 +130,8 @@ async function seedRbacAndDefaults() {
       console.log(`Bootstrapped SYSTEM_ADMIN account: ${adminUser.employeeCode}`);
     }
   }
+
+  await seedMasterData(prisma, defaultWarehouse.id);
 
   console.log(
     `Seeded ${PERMISSION_CATALOG.length} permissions, ${INITIAL_ROLES.length} roles, and default warehouse ${defaultWarehouse.code}.`,
