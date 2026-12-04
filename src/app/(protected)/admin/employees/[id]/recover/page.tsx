@@ -14,7 +14,7 @@ export default async function RecoverEmployeePage({
     redirect("/login");
   }
   if (session.actor.mustChangePassword) {
-    redirect("/change-password");
+    redirect("/settings/account");
   }
 
   if (!hasPermission(session.actor, "account:recover")) {

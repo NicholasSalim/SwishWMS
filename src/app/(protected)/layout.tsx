@@ -14,6 +14,8 @@ export default async function ProtectedLayout({
   }
 
   const { actor } = session;
+  const canReadWarehouses = hasPermission(actor, "warehouse:read");
+  const canReadMasterData = hasPermission(actor, "master_data:read");
   const canReadEmployees = hasPermission(actor, "employee:read");
   const canReadAuditLogs = hasPermission(actor, "audit_log:read");
 
@@ -24,6 +26,8 @@ export default async function ProtectedLayout({
         employeeCode: actor.employeeCode,
         email: actor.email,
       }}
+      canReadWarehouses={canReadWarehouses}
+      canReadMasterData={canReadMasterData}
       canReadEmployees={canReadEmployees}
       canReadAuditLogs={canReadAuditLogs}
     >

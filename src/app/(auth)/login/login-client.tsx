@@ -54,7 +54,7 @@ export function LoginClient({
       }
 
       if (payload.user?.mustChangePassword) {
-        router.push("/change-password");
+        router.push("/settings/account");
       } else {
         router.push("/dashboard");
       }

@@ -20,6 +20,32 @@ enum AccountTokenType {
   EMAIL_VERIFICATION
 }
 
+enum LocationLevel {
+  ZONE
+  AISLE
+  RACK
+  SHELF
+  BIN
+}
+
+enum LocationType {
+  RECEIVING
+  STORAGE
+  QUARANTINE
+  STAGING
+  DISPATCH
+  DAMAGED
+}
+
+enum BarcodeType {
+  EAN13
+  EAN8
+  UPC_A
+  CODE128
+  QR
+  INTERNAL
+}
+
 model User {
   id                 String     @id @default(cuid())
   employeeCode       String     @unique @map("employee_code")
@@ -129,10 +155,133 @@ model Warehouse {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   users     UserWarehouse[]
+  locations Location[]
   auditLogs AuditLog[]
 
   @@index([isActive])
   @@map("warehouses")
+}
+
+model Location {
+  id          String        @id @default(cuid())
+  warehouseId String        @map("warehouse_id")
+  parentId    String?       @map("parent_id")
+  code        String
+  name        String
+  level       LocationLevel
+  type        LocationType  @default(STORAGE)
+  isActive    Boolean       @default(true) @map("is_active")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  warehouse Warehouse  @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  parent    Location?  @relation("LocationHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Location[] @relation("LocationHierarchy")
+
+  @@unique([warehouseId, code])
+  @@index([warehouseId, parentId])
+  @@index([warehouseId, level])
+  @@index([warehouseId, type])
+  @@index([warehouseId, isActive])
+  @@map("locations")
+}
+
+model ProductCategory {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  products Product[]
+
+  @@index([isActive])
+  @@map("product_categories")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  sku         String   @unique
+  name        String
+  description String?
+  categoryId  String?  @map("category_id")
+  baseUom     String   @map("base_uom")
+  minStock    Int      @default(0) @map("min_stock")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  category       ProductCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  uomConversions ProductUomConversion[]
+  barcodes       ProductBarcode[]
+
+  @@index([categoryId])
+  @@index([isActive])
+  @@map("products")
+}
+
+model ProductUomConversion {
+  id               String   @id @default(cuid())
+  productId        String   @map("product_id")
+  uomCode          String   @map("uom_code")
+  conversionFactor Decimal  @map("conversion_factor") @db.Decimal(18, 6)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, uomCode])
+  @@index([productId])
+  @@map("product_uom_conversions")
+}
+
+model ProductBarcode {
+  id          String      @id @default(cuid())
+  productId   String      @map("product_id")
+  code        String      @unique
+  barcodeType BarcodeType @default(CODE128) @map("barcode_type")
+  uomCode     String?     @map("uom_code")
+  isPrimary   Boolean     @default(false) @map("is_primary")
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_barcodes")
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  contactName String?  @map("contact_name")
+  email       String?
+  phone       String?
+  address     String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("suppliers")
+}
+
+model Customer {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  contactName String?  @map("contact_name")
+  email       String?
+  phone       String?
+  address     String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("customers")
 }
 
 model UserWarehouse {

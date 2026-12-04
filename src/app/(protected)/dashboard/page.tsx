@@ -20,6 +20,8 @@ export default async function DashboardPage() {
       roles={actor.roles}
       warehousesCount={actor.warehouseIds.size}
       permissionsCount={actor.permissions.size}
+      canReadWarehouses={hasPermission(actor, "warehouse:read")}
+      canReadMasterData={hasPermission(actor, "master_data:read")}
       canReadEmployees={hasPermission(actor, "employee:read")}
       canReadAuditLogs={hasPermission(actor, "audit_log:read")}
     />

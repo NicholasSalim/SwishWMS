@@ -75,9 +75,6 @@ test("protected pages redirect unauthenticated users to /login and protected API
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login$/);
 
-  await page.goto("/change-password");
-  await expect(page).toHaveURL(/\/login$/);
-
   await page.goto("/settings/account");
   await expect(page).toHaveURL(/\/login$/);
 
