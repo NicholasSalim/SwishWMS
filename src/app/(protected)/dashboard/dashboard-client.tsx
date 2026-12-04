@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, FileClock, Settings, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  Building2,
+  FileClock,
+  Package,
+  Settings,
+  Truck,
+  Users,
+  Warehouse,
+} from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -12,6 +21,8 @@ interface DashboardClientProps {
   roles: readonly string[];
   warehousesCount: number;
   permissionsCount: number;
+  canReadWarehouses: boolean;
+  canReadMasterData: boolean;
   canReadEmployees: boolean;
   canReadAuditLogs: boolean;
 }
@@ -22,6 +33,8 @@ export function DashboardClient({
   roles,
   warehousesCount,
   permissionsCount,
+  canReadWarehouses,
+  canReadMasterData,
   canReadEmployees,
   canReadAuditLogs,
 }: DashboardClientProps) {
@@ -32,6 +45,32 @@ export function DashboardClient({
     href: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [];
+
+  if (canReadWarehouses) {
+    quickLinks.push({
+      title: messages.nav.warehouses,
+      href: "/warehouses",
+      icon: Warehouse,
+    });
+  }
+
+  if (canReadMasterData) {
+    quickLinks.push({
+      title: messages.nav.products,
+      href: "/products",
+      icon: Package,
+    });
+    quickLinks.push({
+      title: messages.nav.suppliers,
+      href: "/suppliers",
+      icon: Truck,
+    });
+    quickLinks.push({
+      title: messages.nav.customers,
+      href: "/customers",
+      icon: Building2,
+    });
+  }
 
   if (canReadEmployees) {
     quickLinks.push({

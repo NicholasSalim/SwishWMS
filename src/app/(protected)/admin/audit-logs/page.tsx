@@ -10,7 +10,7 @@ export default async function AdminAuditLogsPage() {
     redirect("/login");
   }
   if (session.actor.mustChangePassword) {
-    redirect("/change-password");
+    redirect("/settings/account");
   }
 
   if (!hasPermission(session.actor, "audit_log:read")) {
