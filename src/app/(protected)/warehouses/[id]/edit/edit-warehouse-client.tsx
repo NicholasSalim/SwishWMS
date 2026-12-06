@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 interface WarehouseDetail {
   id: string;
@@ -31,7 +32,7 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
   const [address, setAddress] = useState("");
   const [timezone, setTimezone] = useState("Asia/Jakarta");
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,30 +75,34 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/v1/warehouses/${warehouseId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          address: address.trim() || null,
-          timezone,
-        }),
-      });
-      const json = (await res.json()) as { error?: { message?: string } };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.warehouses.updateError);
-        return;
-      }
-      router.push("/warehouses");
-      router.refresh();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSubmitting(false);
-    }
+    await runSubmit(
+      async () => {
+        setError(null);
+        try {
+          const res = await fetch(`/api/v1/warehouses/${warehouseId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              address: address.trim() || null,
+              timezone,
+            }),
+          });
+          const json = (await res.json()) as { error?: { message?: string } };
+          if (!res.ok) {
+            setError(json.error?.message ?? messages.warehouses.updateError);
+            return false;
+          }
+          router.push("/warehouses");
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (

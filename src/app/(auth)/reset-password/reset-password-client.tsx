@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 export function ResetPasswordClient({ token }: { token: string }) {
   const router = useRouter();
@@ -18,7 +19,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { submitting: loading, run: runSubmit } = useSubmitLock();
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,34 +31,40 @@ export function ResetPasswordClient({ token }: { token: string }) {
       return;
     }
 
-    setLoading(true);
-    try {
-      const response = await fetch("/api/v1/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, password }),
-      });
+    await runSubmit(
+      async () => {
+        try {
+          const response = await fetch("/api/v1/auth/reset-password", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token, password }),
+          });
 
-      const payload = (await response.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
+          const payload = (await response.json()) as {
+            message?: string;
+            error?: { message?: string };
+          };
 
-      if (!response.ok) {
-        setError(payload.error?.message ?? messages.auth.genericNetworkError);
-        return;
-      }
+          if (!response.ok) {
+            setError(
+              payload.error?.message ?? messages.auth.genericNetworkError,
+            );
+            return false;
+          }
 
-      setSuccess(payload.message ?? "");
-      setPassword("");
-      setConfirmPassword("");
-      router.replace("/login?notice=password_reset");
-      router.refresh();
-    } catch {
-      setError(messages.auth.genericNetworkError);
-    } finally {
-      setLoading(false);
-    }
+          setSuccess(payload.message ?? "");
+          setPassword("");
+          setConfirmPassword("");
+          router.replace("/login?notice=password_reset");
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.auth.genericNetworkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (

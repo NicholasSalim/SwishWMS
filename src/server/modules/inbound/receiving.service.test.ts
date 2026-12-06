@@ -1,0 +1,576 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "@prisma/client";
+import { AppError } from "@/lib/errors";
+import type { AuthenticatedActor } from "@/server/security/rbac";
+import {
+  confirmGrn,
+  createReceiving,
+  recordReceivingItem,
+  resolveDiscrepancy,
+} from "./receiving.service";
+
+const META = { ipAddress: "127.0.0.1", userAgent: "vitest" };
+
+function makeActor(
+  overrides: Partial<AuthenticatedActor> = {},
+): AuthenticatedActor {
+  return {
+    userId: "user-rcv",
+    employeeCode: "EMP-0002",
+    email: "rcv@example.com",
+    fullName: "Receiving Staff",
+    mustChangePassword: false,
+    roles: ["RECEIVING_STAFF"],
+    permissions: new Set([
+      "receiving:execute",
+      "grn:confirm",
+      "discrepancy:create",
+      "discrepancy:approve",
+    ]),
+    warehouseIds: new Set(["wh-1"]),
+    ...overrides,
+  };
+}
+
+describe("receiving.service (receiving, discrepancies & GRN confirmation)", () => {
+  it("rejects starting receiving for non-ARRIVED delivery or non-RECEIVING location", async () => {
+    const scheduledDb = {
+      inboundDelivery: {
+        findUnique: vi.fn(async () => ({
+          id: "del-1",
+          code: "INB-WH01-202612-0001",
+          warehouseId: "wh-1",
+          status: "SCHEDULED",
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          purchaseOrder: { items: [] },
+        })),
+      },
+    } as unknown as PrismaClient;
+
+    await expect(
+      createReceiving(
+        makeActor(),
+        { inboundDeliveryId: "del-1", receivingLocationId: "loc-rcv" },
+        META,
+        scheduledDb,
+      ),
+    ).rejects.toThrow(AppError);
+
+    const wrongLocTypeDb = {
+      inboundDelivery: {
+        findUnique: vi.fn(async () => ({
+          id: "del-1",
+          code: "INB-WH01-202612-0001",
+          warehouseId: "wh-1",
+          status: "ARRIVED",
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          purchaseOrder: { items: [] },
+        })),
+      },
+      location: {
+        findUnique: vi.fn(async () => ({
+          id: "loc-bin",
+          warehouseId: "wh-1",
+          type: "STORAGE",
+          isActive: true,
+        })),
+      },
+    } as unknown as PrismaClient;
+
+    await expect(
+      createReceiving(
+        makeActor(),
+        { inboundDeliveryId: "del-1", receivingLocationId: "loc-bin" },
+        META,
+        wrongLocTypeDb,
+      ),
+    ).rejects.toThrow(AppError);
+  });
+
+  it("rejects recording quarantine qty when receiving has no quarantine location", async () => {
+    const mockDb = {
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-1",
+          code: "RCV-WH01-202612-0001",
+          warehouseId: "wh-1",
+          status: "IN_PROGRESS",
+          quarantineLocationId: null,
+        })),
+      },
+    } as unknown as PrismaClient;
+
+    await expect(
+      recordReceivingItem(
+        makeActor(),
+        "rcv-1",
+        {
+          purchaseOrderItemId: "poi-1",
+          goodBaseQty: 10,
+          quarantineBaseQty: 2,
+        },
+        META,
+        mockDb,
+      ),
+    ).rejects.toThrow(AppError);
+  });
+
+  it("blocks GRN confirmation while open discrepancies exist", async () => {
+    const mockTx = {
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-1",
+          code: "RCV-WH01-202612-0001",
+          warehouseId: "wh-1",
+          status: "IN_PROGRESS",
+          receivingLocationId: "loc-rcv",
+          quarantineLocationId: "loc-qrt",
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          inboundDelivery: { id: "del-1", purchaseOrderId: "po-1" },
+          items: [
+            {
+              id: "ri-1",
+              purchaseOrderItemId: "poi-1",
+              productId: "prod-1",
+              expectedBaseQty: 10,
+              goodBaseQty: 10,
+              quarantineBaseQty: 0,
+            },
+          ],
+          grn: null,
+          discrepancies: [
+            {
+              id: "disc-open-1",
+              status: "OPEN",
+              type: "SHORTAGE",
+              productId: "prod-1",
+              actualQty: 8,
+            },
+          ],
+        })),
+      },
+    };
+    const mockDb = {
+      $transaction: vi.fn(async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+        fn(mockTx),
+      ),
+    } as unknown as PrismaClient;
+
+    await expect(
+      confirmGrn(makeActor(), "rcv-1", {}, META, mockDb),
+    ).rejects.toThrow(AppError);
+  });
+
+  it("returns existing GRN idempotently when already CONFIRMED", async () => {
+    const existingGrn = {
+      id: "grn-1",
+      code: "GRN-WH01-202612-0001",
+      warehouseId: "wh-1",
+      receivingId: "rcv-1",
+      confirmedById: "user-rcv",
+      confirmedAt: new Date(),
+      notes: null,
+    };
+    const mockTx = {
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-1",
+          code: "RCV-WH01-202612-0001",
+          warehouseId: "wh-1",
+          status: "CONFIRMED",
+          receivingLocationId: "loc-rcv",
+          quarantineLocationId: null,
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          inboundDelivery: { id: "del-1", purchaseOrderId: "po-1" },
+          items: [],
+          grn: existingGrn,
+          discrepancies: [],
+        })),
+      },
+    };
+    const mockDb = {
+      $transaction: vi.fn(async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+        fn(mockTx),
+      ),
+    } as unknown as PrismaClient;
+
+    const result = await confirmGrn(makeActor(), "rcv-1", {}, META, mockDb);
+    expect(result.duplicated).toBe(true);
+    expect(result.grn.code).toBe("GRN-WH01-202612-0001");
+  });
+
+  it("confirms GRN atomically, posts AVAILABLE & QUARANTINE stock, and sets PO PARTIALLY_RECEIVED", async () => {
+    const postedMovements: Array<{ status: string; qtyDelta: number; locationId: string }> = [];
+    let updatedPoStatus = "";
+    let updatedDeliveryStatus = "";
+
+    const mockTx = {
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-1",
+          code: "RCV-WH01-202612-0001",
+          warehouseId: "wh-1",
+          inboundDeliveryId: "del-1",
+          status: "IN_PROGRESS",
+          receivingLocationId: "loc-rcv",
+          quarantineLocationId: "loc-qrt",
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          inboundDelivery: { id: "del-1", purchaseOrderId: "po-1" },
+          items: [
+            {
+              id: "ri-1",
+              purchaseOrderItemId: "poi-1",
+              productId: "prod-1",
+              expectedBaseQty: 100,
+              goodBaseQty: 30,
+              quarantineBaseQty: 5,
+            },
+          ],
+          grn: null,
+          discrepancies: [],
+        })),
+        update: vi.fn(async () => ({})),
+      },
+      documentSequence: {
+        upsert: vi.fn(async () => ({ lastNumber: 1 })),
+      },
+      goodsReceiptNote: {
+        create: vi.fn(async ({ data }: { data: { code: string } }) => ({
+          id: "grn-1",
+          code: data.code,
+          confirmedAt: new Date(),
+        })),
+      },
+      inventoryMovement: {
+        findUnique: vi.fn(async () => null),
+        create: vi.fn(async ({ data }: { data: { status: string; qtyDelta: number; locationId: string } }) => {
+          postedMovements.push({
+            status: data.status,
+            qtyDelta: data.qtyDelta,
+            locationId: data.locationId,
+          });
+          return { id: `mov-${postedMovements.length}`, ...data };
+        }),
+      },
+      location: {
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          warehouseId: "wh-1",
+        })),
+      },
+      inventoryBalance: {
+        upsert: vi.fn(async () => ({ id: "bal-1" })),
+        findUnique: vi.fn(async () => ({
+          id: "bal-1",
+          qtyOnHand: 0,
+          qtyReserved: 0,
+        })),
+        update: vi.fn(async ({ data }: { data: { qtyOnHand: number } }) => ({
+          id: "bal-1",
+          qtyOnHand: data.qtyOnHand,
+          qtyReserved: 0,
+        })),
+      },
+      purchaseOrderItem: {
+        update: vi.fn(async () => ({})),
+        findMany: vi.fn(async () => [
+          { orderedBaseQty: 100, receivedBaseQty: 35 },
+        ]),
+      },
+      purchaseOrder: {
+        update: vi.fn(async ({ data }: { data: { status: string } }) => {
+          updatedPoStatus = data.status;
+          return {};
+        }),
+      },
+      inboundDelivery: {
+        update: vi.fn(async ({ data }: { data: { status: string } }) => {
+          updatedDeliveryStatus = data.status;
+          return {};
+        }),
+      },
+      auditLog: { create: vi.fn(async () => ({})) },
+    };
+
+    const mockDb = {
+      $transaction: vi.fn(async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+        fn(mockTx),
+      ),
+    } as unknown as PrismaClient;
+
+    const result = await confirmGrn(makeActor(), "rcv-1", {}, META, mockDb);
+
+    expect(result.duplicated).toBe(false);
+    expect(result.grn.code).toMatch(/^GRN-WH01-\d{6}-0001$/);
+    expect(postedMovements).toEqual([
+      { status: "AVAILABLE", qtyDelta: 30, locationId: "loc-rcv" },
+      { status: "QUARANTINE", qtyDelta: 5, locationId: "loc-qrt" },
+    ]);
+    expect(updatedPoStatus).toBe("PARTIALLY_RECEIVED");
+    expect(updatedDeliveryStatus).toBe("COMPLETED");
+  });
+
+  it("enforces separation of duties on discrepancy resolution", async () => {
+    const mockTx = {
+      discrepancy: {
+        update: vi.fn(async ({ data }: { data: { status: string } }) => ({
+          id: "disc-1",
+          status: data.status,
+          resolvedAt: new Date(),
+        })),
+      },
+      auditLog: { create: vi.fn(async () => ({})) },
+    };
+
+    const mockDb = {
+      discrepancy: {
+        findUnique: vi.fn(async () => ({
+          id: "disc-1",
+          warehouseId: "wh-1",
+          status: "OPEN",
+          reportedById: "user-rcv",
+        })),
+      },
+      $transaction: vi.fn(async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+        fn(mockTx),
+      ),
+    } as unknown as PrismaClient;
+
+    // Reporter trying to approve their own discrepancy must fail
+    await expect(
+      resolveDiscrepancy(
+        makeActor({ userId: "user-rcv" }),
+        "disc-1",
+        { decision: "APPROVED" },
+        META,
+        mockDb,
+      ),
+    ).rejects.toThrow(AppError);
+
+    // Different authorized manager succeeds
+    const resolved = await resolveDiscrepancy(
+      makeActor({ userId: "user-mgr", roles: ["WAREHOUSE_MANAGER"] }),
+      "disc-1",
+      { decision: "APPROVED", resolutionNote: "Verified with supplier" },
+      META,
+      mockDb,
+    );
+    expect(resolved.status).toBe("APPROVED");
+  });
+
+  it("skips already-fulfilled PO lines when creating a follow-up receiving session", async () => {
+    let createdItems: Array<{ purchaseOrderItemId: string; expectedBaseQty: number }> = [];
+    const mockTx = {
+      inboundDelivery: {
+        findUnique: vi.fn(async () => ({ status: "ARRIVED" })),
+        update: vi.fn(async () => ({})),
+      },
+      documentSequence: {
+        upsert: vi.fn(async () => ({ lastNumber: 2 })),
+      },
+      receiving: {
+        create: vi.fn(
+          async ({
+            data,
+          }: {
+            data: {
+              code: string;
+              warehouseId: string;
+              items: {
+                create: Array<{
+                  purchaseOrderItemId: string;
+                  expectedBaseQty: number;
+                }>;
+              };
+            };
+          }) => {
+            createdItems = data.items.create;
+            return {
+              id: "rcv-2",
+              code: data.code,
+              status: "IN_PROGRESS",
+              warehouseId: data.warehouseId,
+            };
+          },
+        ),
+      },
+      auditLog: { create: vi.fn(async () => ({})) },
+    };
+
+    const mockDb = {
+      inboundDelivery: {
+        findUnique: vi.fn(async () => ({
+          id: "del-2",
+          code: "INB-WH01-202612-0002",
+          warehouseId: "wh-1",
+          status: "ARRIVED",
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          purchaseOrder: {
+            items: [
+              {
+                id: "poi-done",
+                productId: "prod-1",
+                orderedBaseQty: 10,
+                receivedBaseQty: 10,
+              },
+              {
+                id: "poi-remaining",
+                productId: "prod-2",
+                orderedBaseQty: 10,
+                receivedBaseQty: 0,
+              },
+            ],
+          },
+        })),
+      },
+      location: {
+        findUnique: vi.fn(async () => ({
+          id: "loc-rcv",
+          warehouseId: "wh-1",
+          type: "RECEIVING",
+          isActive: true,
+        })),
+      },
+      $transaction: vi.fn(async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+        fn(mockTx),
+      ),
+    } as unknown as PrismaClient;
+
+    await createReceiving(
+      makeActor(),
+      { inboundDeliveryId: "del-2", receivingLocationId: "loc-rcv" },
+      META,
+      mockDb,
+    );
+
+    expect(createdItems).toEqual([
+      expect.objectContaining({
+        purchaseOrderItemId: "poi-remaining",
+        expectedBaseQty: 10,
+      }),
+    ]);
+  });
+
+  it("blocks GRN confirmation on over-receiving unless an approved EXCESS discrepancy covers it", async () => {
+    const makeTx = (
+      discrepancies: Array<{
+        id: string;
+        status: string;
+        type: string;
+        productId: string;
+        actualQty: number;
+      }>,
+    ) => ({
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-over",
+          code: "RCV-WH01-202612-0003",
+          warehouseId: "wh-1",
+          inboundDeliveryId: "del-3",
+          status: "IN_PROGRESS",
+          receivingLocationId: "loc-rcv",
+          quarantineLocationId: null,
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          inboundDelivery: { id: "del-3", purchaseOrderId: "po-1" },
+          items: [
+            {
+              id: "ri-over",
+              purchaseOrderItemId: "poi-1",
+              productId: "prod-1",
+              expectedBaseQty: 10,
+              goodBaseQty: 12,
+              quarantineBaseQty: 0,
+            },
+          ],
+          grn: null,
+          discrepancies,
+        })),
+        update: vi.fn(async () => ({})),
+      },
+      documentSequence: {
+        upsert: vi.fn(async () => ({ lastNumber: 3 })),
+      },
+      goodsReceiptNote: {
+        create: vi.fn(async ({ data }: { data: { code: string } }) => ({
+          id: "grn-3",
+          code: data.code,
+          confirmedAt: new Date(),
+        })),
+      },
+      inventoryMovement: {
+        findUnique: vi.fn(async () => null),
+        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+          id: "mov-1",
+          ...data,
+        })),
+      },
+      location: {
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          warehouseId: "wh-1",
+        })),
+      },
+      inventoryBalance: {
+        upsert: vi.fn(async () => ({ id: "bal-1" })),
+        findUnique: vi.fn(async () => ({
+          id: "bal-1",
+          qtyOnHand: 0,
+          qtyReserved: 0,
+        })),
+        update: vi.fn(async ({ data }: { data: { qtyOnHand: number } }) => ({
+          id: "bal-1",
+          qtyOnHand: data.qtyOnHand,
+          qtyReserved: 0,
+        })),
+      },
+      purchaseOrderItem: {
+        update: vi.fn(async () => ({})),
+        findMany: vi.fn(async () => [
+          { orderedBaseQty: 10, receivedBaseQty: 12 },
+        ]),
+      },
+      purchaseOrder: { update: vi.fn(async () => ({})) },
+      inboundDelivery: { update: vi.fn(async () => ({})) },
+      auditLog: { create: vi.fn(async () => ({})) },
+    });
+
+    // Without approved OVERAGE discrepancy -> blocked
+    const txNoApproval = makeTx([]);
+    await expect(
+      confirmGrn(
+        makeActor(),
+        "rcv-over",
+        {},
+        META,
+        {
+          $transaction: vi.fn(async (fn: (tx: typeof txNoApproval) => Promise<unknown>) =>
+            fn(txNoApproval),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toThrow(AppError);
+
+    // With approved EXCESS discrepancy covering actualQty=12 -> succeeds
+    const txApproved = makeTx([
+      {
+        id: "disc-ovr-1",
+        status: "APPROVED",
+        type: "EXCESS",
+        productId: "prod-1",
+        actualQty: 12,
+      },
+    ]);
+    const result = await confirmGrn(
+      makeActor(),
+      "rcv-over",
+      {},
+      META,
+      {
+        $transaction: vi.fn(async (fn: (tx: typeof txApproved) => Promise<unknown>) =>
+          fn(txApproved),
+        ),
+      } as unknown as PrismaClient,
+    );
+    expect(result.duplicated).toBe(false);
+  });
+});

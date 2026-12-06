@@ -2,6 +2,8 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword, validatePasswordPolicy } from "../src/server/security/password";
 import { INITIAL_ROLES, PERMISSION_CATALOG } from "../src/server/security/permissions";
 import { seedMasterData } from "./seed-master-data";
+import { seedInventory } from "./seed-inventory";
+import { seedInbound } from "./seed-inbound";
 
 const prisma = new PrismaClient();
 
@@ -132,6 +134,11 @@ async function seedRbacAndDefaults() {
   }
 
   await seedMasterData(prisma, defaultWarehouse.id);
+
+  if (process.env.SEED_DEMO_TRANSACTIONS === "true") {
+    await seedInventory(prisma);
+    await seedInbound(prisma);
+  }
 
   console.log(
     `Seeded ${PERMISSION_CATALOG.length} permissions, ${INITIAL_ROLES.length} roles, and default warehouse ${defaultWarehouse.code}.`,

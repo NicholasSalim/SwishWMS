@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { validationError } from "@/lib/errors";
+import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
@@ -43,10 +44,20 @@ export async function POST(request: Request) {
     const session = await requireSession();
     const input = await parseJsonBody(request, createPartnerSchema);
     const meta = extractRequestMeta(request);
-    const result = await createPartner(session.actor, "supplier", input, meta);
-    return NextResponse.json(
-      { supplier: result.item, message: result.message },
-      { status: 201 },
+    return withIdempotency(
+      { request, actorId: session.actor.userId, requestPayload: input },
+      async () => {
+        const result = await createPartner(
+          session.actor,
+          "supplier",
+          input,
+          meta,
+        );
+        return {
+          status: 201,
+          body: { supplier: result.item, message: result.message },
+        };
+      },
     );
   });
 }

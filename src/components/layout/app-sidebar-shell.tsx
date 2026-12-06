@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Boxes,
   Building2,
   Check,
   ChevronRight,
   ChevronsUpDown,
+  ClipboardList,
   FileClock,
   Languages,
   LayoutDashboard,
@@ -31,6 +33,8 @@ interface AppSidebarShellProps {
     employeeCode: string;
     email: string;
   };
+  canReadInbound: boolean;
+  canReadInventory: boolean;
   canReadWarehouses: boolean;
   canReadMasterData: boolean;
   canReadEmployees: boolean;
@@ -49,6 +53,8 @@ function getInitials(name: string): string {
 
 export function AppSidebarShell({
   actor,
+  canReadInbound,
+  canReadInventory,
   canReadWarehouses,
   canReadMasterData,
   canReadEmployees,
@@ -124,6 +130,18 @@ export function AppSidebarShell({
       label: messages.nav.dashboard,
       icon: LayoutDashboard,
       visible: true,
+    },
+    {
+      href: "/inbound/purchase-orders",
+      label: messages.nav.inbound,
+      icon: ClipboardList,
+      visible: canReadInbound,
+    },
+    {
+      href: "/inventory",
+      label: messages.nav.inventory,
+      icon: Boxes,
+      visible: canReadInventory,
     },
     {
       href: "/warehouses",
@@ -287,7 +305,10 @@ export function AppSidebarShell({
             const Icon = item.icon;
             const isActive =
               pathname === item.href ||
-              (item.href !== "/dashboard" && pathname.startsWith(item.href));
+              (item.href !== "/dashboard" &&
+                (pathname.startsWith(item.href) ||
+                  (item.href === "/inbound/purchase-orders" &&
+                    pathname.startsWith("/inbound"))));
 
             return (
               <Link

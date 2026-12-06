@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 interface OptionItem {
   id: string;
@@ -41,7 +42,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
   );
 
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,31 +99,35 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/v1/employees/${employeeId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName,
-          email,
-          roleIds: selectedRoleIds,
-          warehouseIds: selectedWarehouseIds,
-        }),
-      });
-      const json = (await res.json()) as { error?: { message?: string } };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.employees.updateError);
-        return;
-      }
-      router.push("/admin/employees");
-      router.refresh();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSubmitting(false);
-    }
+    await runSubmit(
+      async () => {
+        setError(null);
+        try {
+          const res = await fetch(`/api/v1/employees/${employeeId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fullName,
+              email,
+              roleIds: selectedRoleIds,
+              warehouseIds: selectedWarehouseIds,
+            }),
+          });
+          const json = (await res.json()) as { error?: { message?: string } };
+          if (!res.ok) {
+            setError(json.error?.message ?? messages.employees.updateError);
+            return false;
+          }
+          router.push("/admin/employees");
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (

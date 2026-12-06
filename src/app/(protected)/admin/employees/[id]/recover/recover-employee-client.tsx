@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 interface EmployeeSummary {
   id: string;
@@ -26,7 +27,7 @@ export function RecoverEmployeeClient({ employeeId }: { employeeId: string }) {
   const [verificationNote, setVerificationNote] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,29 +63,36 @@ export function RecoverEmployeeClient({ employeeId }: { employeeId: string }) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/v1/employees/${employeeId}/recover`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          verificationNote,
-          ...(newEmail.trim() ? { newEmail: newEmail.trim() } : {}),
-        }),
-      });
-      const json = (await res.json()) as { error?: { message?: string } };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.employees.recoverError);
-        return;
-      }
-      router.push("/admin/employees");
-      router.refresh();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSubmitting(false);
-    }
+    await runSubmit(
+      async (idempotencyKey) => {
+        setError(null);
+        try {
+          const res = await fetch(`/api/v1/employees/${employeeId}/recover`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({
+              verificationNote,
+              ...(newEmail.trim() ? { newEmail: newEmail.trim() } : {}),
+            }),
+          });
+          const json = (await res.json()) as { error?: { message?: string } };
+          if (!res.ok) {
+            setError(json.error?.message ?? messages.employees.recoverError);
+            return false;
+          }
+          router.push("/admin/employees");
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (

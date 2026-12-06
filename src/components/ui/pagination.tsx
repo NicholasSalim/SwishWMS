@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { isValidNumericPaste, shouldBlockNumericKey } from "@/lib/numeric-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -168,9 +169,33 @@ export function Pagination({
               type="number"
               min={1}
               max={totalPages}
+              step={1}
               inputMode="numeric"
               value={jumpValue}
               onChange={(e) => setJumpValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  !e.ctrlKey &&
+                  !e.metaKey &&
+                  !e.altKey &&
+                  shouldBlockNumericKey(e.key, {
+                    allowNegative: false,
+                    allowDecimal: false,
+                  })
+                ) {
+                  e.preventDefault();
+                }
+              }}
+              onPaste={(e) => {
+                if (
+                  !isValidNumericPaste(e.clipboardData.getData("text"), {
+                    allowNegative: false,
+                    allowDecimal: false,
+                  })
+                ) {
+                  e.preventDefault();
+                }
+              }}
               disabled={loading}
               aria-label={messages.common.goToPage}
               className="h-9 w-16 rounded-lg border border-input bg-input-bg px-2 text-center text-sm text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 export function NewWarehouseClient() {
   const router = useRouter();
@@ -18,36 +19,43 @@ export function NewWarehouseClient() {
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [timezone, setTimezone] = useState("Asia/Jakarta");
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/v1/warehouses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code,
-          name,
-          address: address.trim() || undefined,
-          timezone,
-        }),
-      });
-      const json = (await res.json()) as { error?: { message?: string } };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.warehouses.createError);
-        return;
-      }
-      router.push("/warehouses");
-      router.refresh();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSubmitting(false);
-    }
+    await runSubmit(
+      async (idempotencyKey) => {
+        setError(null);
+        try {
+          const res = await fetch("/api/v1/warehouses", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({
+              code,
+              name,
+              address: address.trim() || undefined,
+              timezone,
+            }),
+          });
+          const json = (await res.json()) as { error?: { message?: string } };
+          if (!res.ok) {
+            setError(json.error?.message ?? messages.warehouses.createError);
+            return false;
+          }
+          router.push("/warehouses");
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (

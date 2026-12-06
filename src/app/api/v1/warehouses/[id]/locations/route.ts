@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { validationError } from "@/lib/errors";
+import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
@@ -53,7 +54,17 @@ export async function POST(
     const warehouseId = parseRouteId((await context.params).id);
     const input = await parseJsonBody(request, createLocationSchema);
     const meta = extractRequestMeta(request);
-    const result = await createLocation(session.actor, warehouseId, input, meta);
-    return NextResponse.json(result, { status: 201 });
+    return withIdempotency(
+      { request, actorId: session.actor.userId, requestPayload: input },
+      async () => {
+        const result = await createLocation(
+          session.actor,
+          warehouseId,
+          input,
+          meta,
+        );
+        return { status: 201, body: result };
+      },
+    );
   });
 }

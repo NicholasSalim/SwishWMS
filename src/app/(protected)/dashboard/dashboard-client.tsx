@@ -3,7 +3,9 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Boxes,
   Building2,
+  ClipboardList,
   FileClock,
   Package,
   Settings,
@@ -21,6 +23,8 @@ interface DashboardClientProps {
   roles: readonly string[];
   warehousesCount: number;
   permissionsCount: number;
+  canReadInbound: boolean;
+  canReadInventory: boolean;
   canReadWarehouses: boolean;
   canReadMasterData: boolean;
   canReadEmployees: boolean;
@@ -33,6 +37,8 @@ export function DashboardClient({
   roles,
   warehousesCount,
   permissionsCount,
+  canReadInbound,
+  canReadInventory,
   canReadWarehouses,
   canReadMasterData,
   canReadEmployees,
@@ -45,6 +51,22 @@ export function DashboardClient({
     href: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [];
+
+  if (canReadInbound) {
+    quickLinks.push({
+      title: messages.nav.inbound,
+      href: "/inbound/purchase-orders",
+      icon: ClipboardList,
+    });
+  }
+
+  if (canReadInventory) {
+    quickLinks.push({
+      title: messages.nav.inventory,
+      href: "/inventory",
+      icon: Boxes,
+    });
+  }
 
   if (canReadWarehouses) {
     quickLinks.push({

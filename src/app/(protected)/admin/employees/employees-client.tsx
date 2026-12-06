@@ -6,6 +6,8 @@ import { Plus } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useKeyedSubmitLock } from "@/hooks/use-submit-lock";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
@@ -72,6 +74,7 @@ export function EmployeesClient({
   canRevokeSessions,
 }: EmployeesClientProps) {
   const { messages } = useAppPreferences();
+  const confirm = useConfirm();
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
@@ -84,7 +87,7 @@ export function EmployeesClient({
   const debouncedSearch = useDebouncedValue(search, 300);
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
-  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
+  const { busyKey: pendingActionId, runFor } = useKeyedSubmitLock();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -157,109 +160,111 @@ export function EmployeesClient({
   }, [loadData, page]);
 
   async function handleDeactivate(emp: EmployeeRow) {
-    if (
-      !window.confirm(
-        formatTemplate(messages.employees.confirmDeactivate, {
-          name: emp.fullName,
-          code: emp.employeeCode,
-        }),
-      )
-    ) {
+    const ok = await confirm({
+      title: messages.employees.actionDeactivate,
+      description: formatTemplate(messages.employees.confirmDeactivate, {
+        name: emp.fullName,
+        code: emp.employeeCode,
+      }),
+      confirmLabel: messages.employees.actionDeactivate,
+      destructive: true,
+    });
+    if (!ok) {
       return;
     }
-    setError(null);
-    setNotice(null);
-    setPendingActionId(emp.id);
-    try {
-      const res = await fetch(`/api/v1/employees/${emp.id}/deactivate`, {
-        method: "POST",
-      });
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.employees.deactivateError);
-        return;
+    await runFor(emp.id, async () => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(`/api/v1/employees/${emp.id}/deactivate`, {
+          method: "POST",
+        });
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.employees.deactivateError);
+          return;
+        }
+        setNotice(json.message ?? messages.employees.deactivateSuccess);
+        await loadData(page);
+      } catch {
+        setError(messages.common.networkError);
       }
-      setNotice(json.message ?? messages.employees.deactivateSuccess);
-      await loadData(page);
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setPendingActionId(null);
-    }
+    });
   }
 
   async function handleReactivate(emp: EmployeeRow) {
-    if (
-      !window.confirm(
-        formatTemplate(messages.employees.confirmReactivate, {
-          name: emp.fullName,
-          code: emp.employeeCode,
-          email: emp.email,
-        }),
-      )
-    ) {
+    const ok = await confirm({
+      title: messages.employees.actionReactivate,
+      description: formatTemplate(messages.employees.confirmReactivate, {
+        name: emp.fullName,
+        code: emp.employeeCode,
+        email: emp.email,
+      }),
+      confirmLabel: messages.employees.actionReactivate,
+    });
+    if (!ok) {
       return;
     }
-    setError(null);
-    setNotice(null);
-    setPendingActionId(emp.id);
-    try {
-      const res = await fetch(`/api/v1/employees/${emp.id}/reactivate`, {
-        method: "POST",
-      });
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.employees.reactivateError);
-        return;
+    await runFor(emp.id, async () => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(`/api/v1/employees/${emp.id}/reactivate`, {
+          method: "POST",
+        });
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.employees.reactivateError);
+          return;
+        }
+        setNotice(json.message ?? messages.employees.reactivateSuccess);
+        await loadData(page);
+      } catch {
+        setError(messages.common.networkError);
       }
-      setNotice(json.message ?? messages.employees.reactivateSuccess);
-      await loadData(page);
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setPendingActionId(null);
-    }
+    });
   }
 
   async function handleRevokeSessions(emp: EmployeeRow) {
-    if (
-      !window.confirm(
-        formatTemplate(messages.employees.confirmRevokeSessions, {
-          name: emp.fullName,
-          code: emp.employeeCode,
-        }),
-      )
-    ) {
+    const ok = await confirm({
+      title: messages.employees.actionRevokeSessions,
+      description: formatTemplate(messages.employees.confirmRevokeSessions, {
+        name: emp.fullName,
+        code: emp.employeeCode,
+      }),
+      confirmLabel: messages.employees.actionRevokeSessions,
+      destructive: true,
+    });
+    if (!ok) {
       return;
     }
-    setError(null);
-    setNotice(null);
-    setPendingActionId(emp.id);
-    try {
-      const res = await fetch(`/api/v1/employees/${emp.id}/revoke-sessions`, {
-        method: "POST",
-      });
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.employees.revokeError);
-        return;
+    await runFor(emp.id, async () => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(`/api/v1/employees/${emp.id}/revoke-sessions`, {
+          method: "POST",
+        });
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.employees.revokeError);
+          return;
+        }
+        setNotice(json.message ?? messages.employees.revokeSuccess);
+        await loadData(page);
+      } catch {
+        setError(messages.common.networkError);
       }
-      setNotice(json.message ?? messages.employees.revokeSuccess);
-      await loadData(page);
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setPendingActionId(null);
-    }
+    });
   }
 
   return (

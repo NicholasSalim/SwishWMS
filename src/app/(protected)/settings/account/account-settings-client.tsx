@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useKeyedSubmitLock, useSubmitLock } from "@/hooks/use-submit-lock";
 import { formatDateTimeId } from "@/lib/format";
 
 interface SessionItem {
@@ -42,12 +43,12 @@ export function AccountSettingsClient({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { submitting: loading, run: runPasswordSubmit } = useSubmitLock();
 
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
-  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const { busyKey: revokingId, runFor: runRevoke } = useKeyedSubmitLock();
 
   const loadSessions = useCallback(async () => {
     setSessionsLoading(true);
@@ -86,58 +87,58 @@ export function AccountSettingsClient({
       return;
     }
 
-    setLoading(true);
-    try {
-      const response = await fetch("/api/v1/auth/change-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
+    await runPasswordSubmit(async () => {
+      try {
+        const response = await fetch("/api/v1/auth/change-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
 
-      const payload = (await response.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
+        const payload = (await response.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
 
-      if (!response.ok) {
-        setError(payload.error?.message ?? messages.common.networkError);
-        return;
+        if (!response.ok) {
+          setError(payload.error?.message ?? messages.common.networkError);
+          return false;
+        }
+
+        setSuccess(payload.message ?? "");
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        await loadSessions();
+        return true;
+      } catch {
+        setError(messages.common.networkError);
+        return false;
       }
-
-      setSuccess(payload.message ?? "");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      await loadSessions();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   async function handleRevokeSession(sessionId: string) {
-    setRevokingId(sessionId);
-    setSessionError(null);
-    try {
-      const response = await fetch(`/api/v1/auth/sessions/${sessionId}`, {
-        method: "DELETE",
-      });
-      if (!response.ok) {
-        const payload = (await response.json()) as {
-          error?: { message?: string };
-        };
-        setSessionError(
-          payload.error?.message ?? messages.common.networkError,
-        );
-        return;
+    await runRevoke(sessionId, async () => {
+      setSessionError(null);
+      try {
+        const response = await fetch(`/api/v1/auth/sessions/${sessionId}`, {
+          method: "DELETE",
+        });
+        if (!response.ok) {
+          const payload = (await response.json()) as {
+            error?: { message?: string };
+          };
+          setSessionError(
+            payload.error?.message ?? messages.common.networkError,
+          );
+          return;
+        }
+        await loadSessions();
+      } catch {
+        setSessionError(messages.common.networkError);
       }
-      await loadSessions();
-    } catch {
-      setSessionError(messages.common.networkError);
-    } finally {
-      setRevokingId(null);
-    }
+    });
   }
 
   return (

@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import type { PartnerKind } from "@/server/modules/partners/partner.schema";
 
 interface PartnerDetail {
@@ -51,7 +52,7 @@ export function PartnerFormClient({
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(mode === "edit");
   const [loadFailed, setLoadFailed] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -101,49 +102,60 @@ export function PartnerFormClient({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const url = mode === "create" ? apiBase : `${apiBase}/${partnerId}`;
-      const method = mode === "create" ? "POST" : "PATCH";
-      const payload =
-        mode === "create"
-          ? {
-              code,
-              name,
-              contactName: contactName.trim() || undefined,
-              email: email.trim() || undefined,
-              phone: phone.trim() || undefined,
-              address: address.trim() || undefined,
-            }
-          : {
-              name,
-              contactName: contactName.trim() || null,
-              email: email.trim() || null,
-              phone: phone.trim() || null,
-              address: address.trim() || null,
-            };
+    await runSubmit(
+      async (idempotencyKey) => {
+        setError(null);
+        try {
+          const url = mode === "create" ? apiBase : `${apiBase}/${partnerId}`;
+          const method = mode === "create" ? "POST" : "PATCH";
+          const payload =
+            mode === "create"
+              ? {
+                  code,
+                  name,
+                  contactName: contactName.trim() || undefined,
+                  email: email.trim() || undefined,
+                  phone: phone.trim() || undefined,
+                  address: address.trim() || undefined,
+                }
+              : {
+                  name,
+                  contactName: contactName.trim() || null,
+                  email: email.trim() || null,
+                  phone: phone.trim() || null,
+                  address: address.trim() || null,
+                };
 
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const json = (await res.json()) as { error?: { message?: string } };
-      if (!res.ok) {
-        setError(
-          json.error?.message ??
-            (mode === "create" ? copy.createError : copy.updateError),
-        );
-        return;
-      }
-      router.push(baseRoute);
-      router.refresh();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSubmitting(false);
-    }
+          const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+          };
+          if (mode === "create") {
+            headers["Idempotency-Key"] = idempotencyKey;
+          }
+
+          const res = await fetch(url, {
+            method,
+            headers,
+            body: JSON.stringify(payload),
+          });
+          const json = (await res.json()) as { error?: { message?: string } };
+          if (!res.ok) {
+            setError(
+              json.error?.message ??
+                (mode === "create" ? copy.createError : copy.updateError),
+            );
+            return false;
+          }
+          router.push(baseRoute);
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (

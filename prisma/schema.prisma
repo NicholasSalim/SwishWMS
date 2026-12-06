@@ -46,6 +46,84 @@ enum BarcodeType {
   INTERNAL
 }
 
+enum StockStatus {
+  AVAILABLE
+  QUARANTINE
+  DAMAGED
+  STAGED
+  IN_TRANSIT
+}
+
+enum MovementType {
+  INBOUND_RECEIPT
+  PUTAWAY
+  TRANSFER
+  PICK_STAGE
+  OUTBOUND_DISPATCH
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  RETURN_RECEIPT
+  STATUS_CHANGE
+  REVERSAL
+}
+
+enum ReservationStatus {
+  ACTIVE
+  RELEASED
+  FULFILLED
+  CANCELLED
+}
+
+enum AdjustmentStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  POSTED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum InboundDeliveryStatus {
+  SCHEDULED
+  ARRIVED
+  RECEIVING
+  COMPLETED
+  CANCELLED
+}
+
+enum ReceivingStatus {
+  IN_PROGRESS
+  CONFIRMED
+  CANCELLED
+}
+
+enum DiscrepancyType {
+  SHORTAGE
+  EXCESS
+  DAMAGED
+  WRONG_ITEM
+}
+
+enum DiscrepancyStatus {
+  OPEN
+  APPROVED
+  REJECTED
+}
+
+enum PutawayStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
 model User {
   id                 String     @id @default(cuid())
   employeeCode       String     @unique @map("employee_code")
@@ -60,11 +138,24 @@ model User {
   createdAt          DateTime   @default(now()) @map("created_at")
   updatedAt          DateTime   @updatedAt @map("updated_at")
 
-  sessions   Session[]
-  roles      UserRole[]
-  warehouses UserWarehouse[]
-  tokens     AccountToken[]
-  auditLogs  AuditLog[]
+  sessions             Session[]
+  roles                UserRole[]
+  warehouses           UserWarehouse[]
+  tokens               AccountToken[]
+  auditLogs            AuditLog[]
+  inventoryMovements   InventoryMovement[]
+  createdReservations  InventoryReservation[]
+  requestedAdjustments   InventoryAdjustment[]  @relation("AdjustmentRequester")
+  approvedAdjustments    InventoryAdjustment[]  @relation("AdjustmentApprover")
+  createdPurchaseOrders  PurchaseOrder[]        @relation("PoCreator")
+  approvedPurchaseOrders PurchaseOrder[]        @relation("PoApprover")
+  registeredDeliveries   InboundDelivery[]      @relation("DeliveryRegistrar")
+  receivings             Receiving[]            @relation("ReceivingOperator")
+  confirmedGrns          GoodsReceiptNote[]     @relation("GrnConfirmer")
+  reportedDiscrepancies  Discrepancy[]          @relation("DiscrepancyReporter")
+  resolvedDiscrepancies  Discrepancy[]          @relation("DiscrepancyResolver")
+  assignedPutaways       PutawayTask[]          @relation("PutawayAssignee")
+  completedPutaways      PutawayTask[]          @relation("PutawayCompleter")
 
   @@index([status])
   @@map("users")
@@ -154,9 +245,20 @@ model Warehouse {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  users     UserWarehouse[]
-  locations Location[]
-  auditLogs AuditLog[]
+  users                 UserWarehouse[]
+  locations             Location[]
+  auditLogs             AuditLog[]
+  documentSequences     DocumentSequence[]
+  inventoryMovements    InventoryMovement[]
+  inventoryBalances     InventoryBalance[]
+  inventoryReservations InventoryReservation[]
+  inventoryAdjustments  InventoryAdjustment[]
+  purchaseOrders        PurchaseOrder[]
+  inboundDeliveries     InboundDelivery[]
+  receivings            Receiving[]
+  goodsReceiptNotes     GoodsReceiptNote[]
+  discrepancies         Discrepancy[]
+  putawayTasks          PutawayTask[]
 
   @@index([isActive])
   @@map("warehouses")
@@ -174,9 +276,17 @@ model Location {
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @updatedAt @map("updated_at")
 
-  warehouse Warehouse  @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
-  parent    Location?  @relation("LocationHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
-  children  Location[] @relation("LocationHierarchy")
+  warehouse                Warehouse                 @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  parent                   Location?                 @relation("LocationHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children                 Location[]                @relation("LocationHierarchy")
+  inventoryMovements       InventoryMovement[]
+  inventoryBalances        InventoryBalance[]
+  inventoryReservations    InventoryReservation[]
+  inventoryAdjustmentItems InventoryAdjustmentItem[]
+  receivingLocations       Receiving[]               @relation("ReceivingDockLocation")
+  quarantineLocations      Receiving[]               @relation("ReceivingQuarantineLocation")
+  putawayFromLocations     PutawayTask[]             @relation("PutawayFromLocation")
+  putawayToLocations       PutawayTask[]             @relation("PutawayToLocation")
 
   @@unique([warehouseId, code])
   @@index([warehouseId, parentId])
@@ -213,9 +323,17 @@ model Product {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  category       ProductCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  uomConversions ProductUomConversion[]
-  barcodes       ProductBarcode[]
+  category                 ProductCategory?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  uomConversions           ProductUomConversion[]
+  barcodes                 ProductBarcode[]
+  inventoryMovements       InventoryMovement[]
+  inventoryBalances        InventoryBalance[]
+  inventoryReservations    InventoryReservation[]
+  inventoryAdjustmentItems InventoryAdjustmentItem[]
+  purchaseOrderItems       PurchaseOrderItem[]
+  receivingItems           ReceivingItem[]
+  discrepancies            Discrepancy[]
+  putawayTasks             PutawayTask[]
 
   @@index([categoryId])
   @@index([isActive])
@@ -263,6 +381,8 @@ model Supplier {
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
+
+  purchaseOrders PurchaseOrder[]
 
   @@index([isActive])
   @@map("suppliers")
@@ -363,4 +483,346 @@ model IdempotencyKey {
   @@unique([actorId, action, key])
   @@index([expiresAt])
   @@map("idempotency_keys")
+}
+
+model DocumentSequence {
+  id          String   @id @default(cuid())
+  warehouseId String   @map("warehouse_id")
+  prefix      String
+  periodKey   String   @map("period_key")
+  lastNumber  Int      @default(0) @map("last_number")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([warehouseId, prefix, periodKey])
+  @@index([warehouseId])
+  @@map("document_sequences")
+}
+
+model InventoryMovement {
+  id             String       @id @default(cuid())
+  warehouseId    String       @map("warehouse_id")
+  locationId     String       @map("location_id")
+  productId      String       @map("product_id")
+  movementType   MovementType @map("movement_type")
+  status         StockStatus
+  qtyDelta       Decimal      @map("qty_delta") @db.Decimal(18, 6)
+  balanceAfter   Decimal      @map("balance_after") @db.Decimal(18, 6)
+  referenceType  String       @map("reference_type")
+  referenceId    String       @map("reference_id")
+  referenceCode  String?      @map("reference_code")
+  idempotencyKey String       @unique @map("idempotency_key")
+  reason         String?
+  actorId        String?      @map("actor_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  location  Location  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([warehouseId, createdAt])
+  @@index([warehouseId, productId, createdAt])
+  @@index([locationId, productId])
+  @@index([referenceType, referenceId])
+  @@index([movementType, createdAt])
+  @@map("inventory_movements")
+}
+
+model InventoryBalance {
+  id          String      @id @default(cuid())
+  warehouseId String      @map("warehouse_id")
+  locationId  String      @map("location_id")
+  productId   String      @map("product_id")
+  status      StockStatus
+  qtyOnHand   Decimal     @default(0) @map("qty_on_hand") @db.Decimal(18, 6)
+  qtyReserved Decimal     @default(0) @map("qty_reserved") @db.Decimal(18, 6)
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  location  Location  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([warehouseId, locationId, productId, status])
+  @@index([warehouseId, status])
+  @@index([warehouseId, productId])
+  @@index([locationId])
+  @@map("inventory_balances")
+}
+
+model InventoryReservation {
+  id             String            @id @default(cuid())
+  warehouseId    String            @map("warehouse_id")
+  locationId     String            @map("location_id")
+  productId      String            @map("product_id")
+  referenceType  String            @map("reference_type")
+  referenceId    String            @map("reference_id")
+  qty            Decimal           @db.Decimal(18, 6)
+  status         ReservationStatus @default(ACTIVE)
+  idempotencyKey String            @unique @map("idempotency_key")
+  createdById    String?           @map("created_by_id")
+  releasedAt     DateTime?         @map("released_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  location  Location  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdBy User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([warehouseId, productId, status])
+  @@index([referenceType, referenceId])
+  @@map("inventory_reservations")
+}
+
+model InventoryAdjustment {
+  id            String           @id @default(cuid())
+  code          String           @unique
+  warehouseId   String           @map("warehouse_id")
+  status        AdjustmentStatus @default(DRAFT)
+  reason        String
+  requestedById String           @map("requested_by_id")
+  approvedById  String?          @map("approved_by_id")
+  approvedAt    DateTime?        @map("approved_at")
+  postedAt      DateTime?        @map("posted_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  warehouse   Warehouse                 @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  requestedBy User                      @relation("AdjustmentRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy  User?                     @relation("AdjustmentApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items       InventoryAdjustmentItem[]
+
+  @@index([warehouseId, status])
+  @@index([requestedById])
+  @@map("inventory_adjustments")
+}
+
+model InventoryAdjustmentItem {
+  id           String      @id @default(cuid())
+  adjustmentId String      @map("adjustment_id")
+  locationId   String      @map("location_id")
+  productId    String      @map("product_id")
+  stockStatus  StockStatus @default(AVAILABLE) @map("stock_status")
+  expectedQty  Decimal     @map("expected_qty") @db.Decimal(18, 6)
+  actualQty    Decimal     @map("actual_qty") @db.Decimal(18, 6)
+  qtyDelta     Decimal     @map("qty_delta") @db.Decimal(18, 6)
+  note         String?
+  createdAt    DateTime    @default(now()) @map("created_at")
+
+  adjustment InventoryAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  location   Location            @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  product    Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([adjustmentId])
+  @@index([locationId, productId])
+  @@map("inventory_adjustment_items")
+}
+
+model PurchaseOrder {
+  id           String              @id @default(cuid())
+  code         String              @unique
+  warehouseId  String              @map("warehouse_id")
+  supplierId   String              @map("supplier_id")
+  status       PurchaseOrderStatus @default(DRAFT)
+  expectedDate DateTime?           @map("expected_date")
+  notes        String?
+  createdById  String              @map("created_by_id")
+  approvedById String?             @map("approved_by_id")
+  approvedAt   DateTime?           @map("approved_at")
+  cancelledAt  DateTime?           @map("cancelled_at")
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  warehouse  Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  supplier   Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  createdBy  User                @relation("PoCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy User?               @relation("PoApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items      PurchaseOrderItem[]
+  deliveries InboundDelivery[]
+
+  @@index([warehouseId, status])
+  @@index([supplierId])
+  @@index([createdAt])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              String   @id @default(cuid())
+  purchaseOrderId String   @map("purchase_order_id")
+  productId       String   @map("product_id")
+  uomCode         String   @map("uom_code")
+  orderedQty      Decimal  @map("ordered_qty") @db.Decimal(18, 6)
+  orderedBaseQty  Decimal  @map("ordered_base_qty") @db.Decimal(18, 6)
+  receivedBaseQty Decimal  @default(0) @map("received_base_qty") @db.Decimal(18, 6)
+  unitPrice       Decimal? @map("unit_price") @db.Decimal(18, 2)
+  notes           String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  purchaseOrder  PurchaseOrder   @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  receivingItems ReceivingItem[]
+
+  @@index([purchaseOrderId])
+  @@index([productId])
+  @@map("purchase_order_items")
+}
+
+model InboundDelivery {
+  id                   String                @id @default(cuid())
+  code                 String                @unique
+  warehouseId          String                @map("warehouse_id")
+  purchaseOrderId      String                @map("purchase_order_id")
+  supplierDeliveryNote String?               @map("supplier_delivery_note")
+  carrierName          String?               @map("carrier_name")
+  vehicleNumber        String?               @map("vehicle_number")
+  status               InboundDeliveryStatus @default(ARRIVED)
+  arrivedAt            DateTime?             @map("arrived_at")
+  notes                String?
+  registeredById       String                @map("registered_by_id")
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
+
+  warehouse     Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  registeredBy  User          @relation("DeliveryRegistrar", fields: [registeredById], references: [id], onDelete: Restrict)
+  receivings    Receiving[]
+
+  @@index([warehouseId, status])
+  @@index([purchaseOrderId])
+  @@index([createdAt])
+  @@map("inbound_deliveries")
+}
+
+model Receiving {
+  id                   String          @id @default(cuid())
+  code                 String          @unique
+  warehouseId          String          @map("warehouse_id")
+  inboundDeliveryId    String          @map("inbound_delivery_id")
+  receivingLocationId  String          @map("receiving_location_id")
+  quarantineLocationId String?         @map("quarantine_location_id")
+  status               ReceivingStatus @default(IN_PROGRESS)
+  notes                String?
+  receivedById         String          @map("received_by_id")
+  confirmedAt          DateTime?       @map("confirmed_at")
+  createdAt            DateTime        @default(now()) @map("created_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+
+  warehouse          Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  inboundDelivery    InboundDelivery   @relation(fields: [inboundDeliveryId], references: [id], onDelete: Restrict)
+  receivingLocation  Location          @relation("ReceivingDockLocation", fields: [receivingLocationId], references: [id], onDelete: Restrict)
+  quarantineLocation Location?         @relation("ReceivingQuarantineLocation", fields: [quarantineLocationId], references: [id], onDelete: Restrict)
+  receivedBy         User              @relation("ReceivingOperator", fields: [receivedById], references: [id], onDelete: Restrict)
+  items              ReceivingItem[]
+  grn                GoodsReceiptNote?
+  discrepancies      Discrepancy[]
+
+  @@index([warehouseId, status])
+  @@index([inboundDeliveryId])
+  @@index([createdAt])
+  @@map("receivings")
+}
+
+model ReceivingItem {
+  id                  String   @id @default(cuid())
+  receivingId         String   @map("receiving_id")
+  purchaseOrderItemId String   @map("purchase_order_item_id")
+  productId           String   @map("product_id")
+  expectedBaseQty     Decimal  @map("expected_base_qty") @db.Decimal(18, 6)
+  goodBaseQty         Decimal  @default(0) @map("good_base_qty") @db.Decimal(18, 6)
+  quarantineBaseQty   Decimal  @default(0) @map("quarantine_base_qty") @db.Decimal(18, 6)
+  notes               String?
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  receiving         Receiving         @relation(fields: [receivingId], references: [id], onDelete: Cascade)
+  purchaseOrderItem PurchaseOrderItem @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Restrict)
+  product           Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([receivingId, purchaseOrderItemId])
+  @@index([receivingId])
+  @@index([productId])
+  @@map("receiving_items")
+}
+
+model GoodsReceiptNote {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  warehouseId   String   @map("warehouse_id")
+  receivingId   String   @unique @map("receiving_id")
+  confirmedById String   @map("confirmed_by_id")
+  confirmedAt   DateTime @default(now()) @map("confirmed_at")
+  notes         String?
+
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  receiving   Receiving @relation(fields: [receivingId], references: [id], onDelete: Restrict)
+  confirmedBy User      @relation("GrnConfirmer", fields: [confirmedById], references: [id], onDelete: Restrict)
+  putawayTasks PutawayTask[]
+
+  @@index([warehouseId, confirmedAt])
+  @@map("goods_receipt_notes")
+}
+
+model Discrepancy {
+  id             String            @id @default(cuid())
+  warehouseId    String            @map("warehouse_id")
+  receivingId    String            @map("receiving_id")
+  productId      String            @map("product_id")
+  type           DiscrepancyType
+  expectedQty    Decimal           @map("expected_qty") @db.Decimal(18, 6)
+  actualQty      Decimal           @map("actual_qty") @db.Decimal(18, 6)
+  status         DiscrepancyStatus @default(OPEN)
+  description    String
+  resolutionNote String?           @map("resolution_note")
+  reportedById   String            @map("reported_by_id")
+  resolvedById   String?           @map("resolved_by_id")
+  resolvedAt     DateTime?         @map("resolved_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  warehouse  Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  receiving  Receiving @relation(fields: [receivingId], references: [id], onDelete: Cascade)
+  product    Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  reportedBy User      @relation("DiscrepancyReporter", fields: [reportedById], references: [id], onDelete: Restrict)
+  resolvedBy User?     @relation("DiscrepancyResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([warehouseId, status])
+  @@index([receivingId])
+  @@index([createdAt])
+  @@map("discrepancies")
+}
+
+model PutawayTask {
+  id             String        @id @default(cuid())
+  code           String        @unique
+  warehouseId    String        @map("warehouse_id")
+  grnId          String?       @map("grn_id")
+  productId      String        @map("product_id")
+  fromLocationId String        @map("from_location_id")
+  toLocationId   String?       @map("to_location_id")
+  expectedQty    Decimal       @map("expected_qty") @db.Decimal(18, 6)
+  putawayQty     Decimal       @default(0) @map("putaway_qty") @db.Decimal(18, 6)
+  status         PutawayStatus @default(PENDING)
+  assignedToId   String?       @map("assigned_to_id")
+  completedById  String?       @map("completed_by_id")
+  completedAt    DateTime?     @map("completed_at")
+  notes          String?
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  warehouse    Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  grn          GoodsReceiptNote? @relation(fields: [grnId], references: [id], onDelete: SetNull)
+  product      Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  fromLocation Location          @relation("PutawayFromLocation", fields: [fromLocationId], references: [id], onDelete: Restrict)
+  toLocation   Location?         @relation("PutawayToLocation", fields: [toLocationId], references: [id], onDelete: Restrict)
+  assignedTo   User?             @relation("PutawayAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  completedBy  User?             @relation("PutawayCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+
+  @@index([warehouseId, status])
+  @@index([grnId])
+  @@index([productId])
+  @@index([createdAt])
+  @@map("putaway_tasks")
 }

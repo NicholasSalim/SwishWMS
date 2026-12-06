@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
@@ -20,13 +20,18 @@ export async function POST(
     const id = parseRouteId((await context.params).id);
     const input = await parseJsonBody(request, togglePartnerActiveSchema);
     const meta = extractRequestMeta(request);
-    const result = await setPartnerActive(
-      session.actor,
-      "supplier",
-      id,
-      input,
-      meta,
+    return withIdempotency(
+      { request, actorId: session.actor.userId, requestPayload: input },
+      async () => {
+        const result = await setPartnerActive(
+          session.actor,
+          "supplier",
+          id,
+          input,
+          meta,
+        );
+        return { status: 200, body: result };
+      },
     );
-    return NextResponse.json(result, { status: 200 });
   });
 }

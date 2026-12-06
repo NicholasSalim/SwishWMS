@@ -8,6 +8,8 @@ import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useKeyedSubmitLock } from "@/hooks/use-submit-lock";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -74,6 +76,7 @@ export function LocationsClient({
   canPrint: boolean;
 }) {
   const { messages } = useAppPreferences();
+  const confirm = useConfirm();
   const [warehouse, setWarehouse] = useState<WarehouseSummary | null>(null);
   const [locations, setLocations] = useState<LocationRow[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
@@ -89,7 +92,7 @@ export function LocationsClient({
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
-  const [pendingId, setPendingId] = useState<string | null>(null);
+  const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -209,37 +212,43 @@ export function LocationsClient({
         : messages.locations.confirmDeactivate,
       { name: loc.name, code: loc.code },
     );
-    if (!window.confirm(confirmText)) {
+    const ok = await confirm({
+      description: confirmText,
+      destructive: !nextActive,
+    });
+    if (!ok) {
       return;
     }
 
-    setError(null);
-    setNotice(null);
-    setPendingId(loc.id);
-    try {
-      const res = await fetch(
-        `/api/v1/warehouses/${warehouseId}/locations/${loc.id}/toggle-active`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isActive: nextActive }),
-        },
-      );
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.locations.toggleError);
-        return;
+    await runFor(loc.id, async (idempotencyKey) => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(
+          `/api/v1/warehouses/${warehouseId}/locations/${loc.id}/toggle-active`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({ isActive: nextActive }),
+          },
+        );
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.locations.toggleError);
+          return;
+        }
+        setNotice(json.message ?? "");
+        await loadData(page);
+      } catch {
+        setError(messages.common.networkError);
       }
-      setNotice(json.message ?? "");
-      await loadData(page);
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setPendingId(null);
-    }
+    });
   }
 
   return (
