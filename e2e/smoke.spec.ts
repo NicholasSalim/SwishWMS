@@ -71,8 +71,43 @@ test("protected pages redirect unauthenticated users to /login and protected API
   expect((await request.get("/api/v1/auth/sessions")).status()).toBe(401);
   expect((await request.get("/api/v1/employees")).status()).toBe(401);
   expect((await request.get("/api/v1/audit-logs")).status()).toBe(401);
+  expect((await request.get("/api/v1/inventory/balances")).status()).toBe(401);
+  expect((await request.get("/api/v1/inventory/movements")).status()).toBe(401);
+  expect((await request.get("/api/v1/purchase-orders")).status()).toBe(401);
+  expect((await request.get("/api/v1/inbound-deliveries")).status()).toBe(401);
+  expect((await request.get("/api/v1/receivings")).status()).toBe(401);
+  expect((await request.get("/api/v1/discrepancies")).status()).toBe(401);
+  expect((await request.get("/api/v1/putaway-tasks")).status()).toBe(401);
+  expect(
+    (
+      await request.post("/api/v1/barcode/lookup", {
+        data: { code: "TEST", warehouseId: "wh-1" },
+      })
+    ).status(),
+  ).toBe(401);
 
   await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inbound/purchase-orders");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inbound/deliveries");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inbound/receiving");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inbound/putaway");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inbound/discrepancies");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inventory");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inventory/movements");
   await expect(page).toHaveURL(/\/login$/);
 
   await page.goto("/settings/account");

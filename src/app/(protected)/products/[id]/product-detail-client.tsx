@@ -8,10 +8,12 @@ import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useKeyedSubmitLock, useSubmitLock } from "@/hooks/use-submit-lock";
 import {
   BARCODE_TYPES,
   type BarcodeTypeValue,
@@ -59,6 +61,7 @@ export function ProductDetailClient({
   canManage: boolean;
 }) {
   const { messages } = useAppPreferences();
+  const confirm = useConfirm();
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -70,15 +73,17 @@ export function ProductDetailClient({
   // UoM conversion form
   const [uomCode, setUomCode] = useState("");
   const [conversionFactor, setConversionFactor] = useState("");
-  const [savingUom, setSavingUom] = useState(false);
+  const { submitting: savingUom, run: runSaveUom } = useSubmitLock();
+  const { busyKey: deletingId, runFor: runDelete } = useKeyedSubmitLock();
 
   // Barcode form
   const [barcodeCode, setBarcodeCode] = useState("");
   const [barcodeType, setBarcodeType] = useState<BarcodeTypeValue>("CODE128");
   const [barcodeUom, setBarcodeUom] = useState("");
   const [barcodePrimary, setBarcodePrimary] = useState(false);
-  const [savingBarcode, setSavingBarcode] = useState(false);
-  const [generatingBarcode, setGeneratingBarcode] = useState(false);
+  const { submitting: savingBarcode, run: runSaveBarcode } = useSubmitLock();
+  const { submitting: generatingBarcode, run: runGenerateBarcode } =
+    useSubmitLock();
 
   const loadProduct = useCallback(async () => {
     setLoading(true);
@@ -110,167 +115,183 @@ export function ProductDetailClient({
 
   async function handleAddUom(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setNotice(null);
-    setSavingUom(true);
-    try {
-      const res = await fetch(`/api/v1/products/${productId}/uoms`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uomCode,
-          conversionFactor: Number(conversionFactor),
-        }),
-      });
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.products.updateError);
-        return;
+    await runSaveUom(async (idempotencyKey) => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(`/api/v1/products/${productId}/uoms`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": idempotencyKey,
+          },
+          body: JSON.stringify({
+            uomCode,
+            conversionFactor: Number(conversionFactor),
+          }),
+        });
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.products.updateError);
+          return false;
+        }
+        setUomCode("");
+        setConversionFactor("");
+        setNotice(json.message ?? "");
+        await loadProduct();
+        return true;
+      } catch {
+        setError(messages.common.networkError);
+        return false;
       }
-      setUomCode("");
-      setConversionFactor("");
-      setNotice(json.message ?? "");
-      await loadProduct();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSavingUom(false);
-    }
+    });
   }
 
   async function handleDeleteUom(conv: UomConversion) {
-    if (
-      !window.confirm(
-        formatTemplate(messages.products.uomConfirmRemove, {
-          uom: conv.uomCode,
-        }),
-      )
-    ) {
+    const ok = await confirm({
+      description: formatTemplate(messages.products.uomConfirmRemove, {
+        uom: conv.uomCode,
+      }),
+      destructive: true,
+    });
+    if (!ok) {
       return;
     }
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch(
-        `/api/v1/products/${productId}/uoms/${conv.id}`,
-        { method: "DELETE" },
-      );
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.products.updateError);
-        return;
+    await runDelete(`uom:${conv.id}`, async () => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(
+          `/api/v1/products/${productId}/uoms/${conv.id}`,
+          { method: "DELETE" },
+        );
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.products.updateError);
+          return;
+        }
+        setNotice(json.message ?? "");
+        await loadProduct();
+      } catch {
+        setError(messages.common.networkError);
       }
-      setNotice(json.message ?? "");
-      await loadProduct();
-    } catch {
-      setError(messages.common.networkError);
-    }
+    });
   }
 
   async function handleAddBarcode(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setNotice(null);
-    setSavingBarcode(true);
-    try {
-      const res = await fetch(`/api/v1/products/${productId}/barcodes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: barcodeCode,
-          barcodeType,
-          uomCode: barcodeUom || null,
-          isPrimary: barcodePrimary,
-        }),
-      });
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.products.updateError);
-        return;
+    await runSaveBarcode(async (idempotencyKey) => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(`/api/v1/products/${productId}/barcodes`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": idempotencyKey,
+          },
+          body: JSON.stringify({
+            code: barcodeCode,
+            barcodeType,
+            uomCode: barcodeUom || null,
+            isPrimary: barcodePrimary,
+          }),
+        });
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.products.updateError);
+          return false;
+        }
+        setBarcodeCode("");
+        setBarcodePrimary(false);
+        setNotice(json.message ?? "");
+        await loadProduct();
+        return true;
+      } catch {
+        setError(messages.common.networkError);
+        return false;
       }
-      setBarcodeCode("");
-      setBarcodePrimary(false);
-      setNotice(json.message ?? "");
-      await loadProduct();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSavingBarcode(false);
-    }
+    });
   }
 
   async function handleGenerateInternalBarcode() {
-    setError(null);
-    setNotice(null);
-    setGeneratingBarcode(true);
-    try {
-      const res = await fetch(
-        `/api/v1/products/${productId}/barcodes/generate`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            uomCode: barcodeUom || null,
-            isPrimary: (product?.barcodes.length ?? 0) === 0,
-          }),
-        },
-      );
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.products.updateError);
-        return;
+    await runGenerateBarcode(async (idempotencyKey) => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(
+          `/api/v1/products/${productId}/barcodes/generate`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({
+              uomCode: barcodeUom || null,
+              isPrimary: (product?.barcodes.length ?? 0) === 0,
+            }),
+          },
+        );
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.products.updateError);
+          return false;
+        }
+        setNotice(json.message ?? "");
+        await loadProduct();
+        return true;
+      } catch {
+        setError(messages.common.networkError);
+        return false;
       }
-      setNotice(json.message ?? "");
-      await loadProduct();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setGeneratingBarcode(false);
-    }
+    });
   }
 
   async function handleDeleteBarcode(bc: ProductBarcode) {
-    if (
-      !window.confirm(
-        formatTemplate(messages.products.barcodeConfirmRemove, {
-          code: bc.code,
-        }),
-      )
-    ) {
+    const ok = await confirm({
+      description: formatTemplate(messages.products.barcodeConfirmRemove, {
+        code: bc.code,
+      }),
+      destructive: true,
+    });
+    if (!ok) {
       return;
     }
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch(
-        `/api/v1/products/${productId}/barcodes/${bc.id}`,
-        { method: "DELETE" },
-      );
-      const json = (await res.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.products.updateError);
-        return;
+    await runDelete(`bc:${bc.id}`, async () => {
+      setError(null);
+      setNotice(null);
+      try {
+        const res = await fetch(
+          `/api/v1/products/${productId}/barcodes/${bc.id}`,
+          { method: "DELETE" },
+        );
+        const json = (await res.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          setError(json.error?.message ?? messages.products.updateError);
+          return;
+        }
+        setNotice(json.message ?? "");
+        await loadProduct();
+      } catch {
+        setError(messages.common.networkError);
       }
-      setNotice(json.message ?? "");
-      await loadProduct();
-    } catch {
-      setError(messages.common.networkError);
-    }
+    });
   }
 
   function handlePrintBarcodeLabel(bc: ProductBarcode) {
@@ -402,6 +423,7 @@ export function ProductDetailClient({
                         <Button
                           variant="ghost"
                           size="sm"
+                          disabled={deletingId === `uom:${conv.id}`}
                           aria-label={`${messages.products.uomRemove} ${conv.uomCode}`}
                           onClick={() => handleDeleteUom(conv)}
                           className="text-destructive hover:bg-destructive/10 hover:text-destructive"
@@ -521,6 +543,7 @@ export function ProductDetailClient({
                             <Button
                               size="sm"
                               variant="ghost"
+                              disabled={deletingId === `bc:${bc.id}`}
                               aria-label={`${messages.products.uomRemove} ${bc.code}`}
                               onClick={() => handleDeleteBarcode(bc)}
                               className="text-destructive hover:bg-destructive/10 hover:text-destructive"

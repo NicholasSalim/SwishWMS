@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 export function LoginClient({
   notice,
@@ -22,7 +23,7 @@ export function LoginClient({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { submitting: loading, run: runSubmit } = useSubmitLock();
 
   const noticeMessage =
     notice === "activated"
@@ -33,37 +34,42 @@ export function LoginClient({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setLoading(true);
+    await runSubmit(
+      async () => {
+        setError(null);
+        try {
+          const response = await fetch("/api/v1/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
 
-    try {
-      const response = await fetch("/api/v1/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
+          const payload = (await response.json()) as {
+            user?: { mustChangePassword?: boolean };
+            error?: { message?: string };
+          };
 
-      const payload = (await response.json()) as {
-        user?: { mustChangePassword?: boolean };
-        error?: { message?: string };
-      };
+          if (!response.ok) {
+            setError(
+              payload.error?.message ?? messages.auth.genericNetworkError,
+            );
+            return false;
+          }
 
-      if (!response.ok) {
-        setError(payload.error?.message ?? messages.auth.genericNetworkError);
-        return;
-      }
-
-      if (payload.user?.mustChangePassword) {
-        router.push("/settings/account");
-      } else {
-        router.push("/dashboard");
-      }
-      router.refresh();
-    } catch {
-      setError(messages.auth.genericNetworkError);
-    } finally {
-      setLoading(false);
-    }
+          if (payload.user?.mustChangePassword) {
+            router.push("/settings/account");
+          } else {
+            router.push("/dashboard");
+          }
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.auth.genericNetworkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppPreferencesProvider } from "@/components/providers/app-preferences";
+import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
 import { idMessages } from "@/i18n/id";
 import "./globals.css";
 
@@ -31,7 +32,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-dvh antialiased">
-        <AppPreferencesProvider>{children}</AppPreferencesProvider>
+        <AppPreferencesProvider>
+          <ConfirmDialogProvider>{children}</ConfirmDialogProvider>
+        </AppPreferencesProvider>
       </body>
     </html>
   );

@@ -9,44 +9,45 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 export function ForgotPasswordClient() {
   const { messages } = useAppPreferences();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { submitting: loading, run: runSubmit } = useSubmitLock();
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSuccess(null);
-    setLoading(true);
+    await runSubmit(async () => {
+      setError(null);
+      setSuccess(null);
+      try {
+        const response = await fetch("/api/v1/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
 
-    try {
-      const response = await fetch("/api/v1/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
+        const payload = (await response.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
 
-      const payload = (await response.json()) as {
-        message?: string;
-        error?: { message?: string };
-      };
+        if (!response.ok) {
+          setError(payload.error?.message ?? messages.auth.genericNetworkError);
+          return false;
+        }
 
-      if (!response.ok) {
-        setError(payload.error?.message ?? messages.auth.genericNetworkError);
-        return;
+        setSuccess(payload.message ?? "");
+        setEmail("");
+        return true;
+      } catch {
+        setError(messages.auth.genericNetworkError);
+        return false;
       }
-
-      setSuccess(payload.message ?? "");
-      setEmail("");
-    } catch {
-      setError(messages.auth.genericNetworkError);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   return (

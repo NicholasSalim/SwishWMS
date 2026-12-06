@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import {
   LOCATION_LEVELS,
   LOCATION_TYPES,
@@ -46,7 +47,7 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
   const [level, setLevel] = useState<LocationLevelValue>("ZONE");
   const [type, setType] = useState<LocationTypeValue>("STORAGE");
   const [parentId, setParentId] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -86,32 +87,39 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/v1/warehouses/${warehouseId}/locations`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code,
-          name,
-          level,
-          type,
-          parentId: parentId || null,
-        }),
-      });
-      const json = (await res.json()) as { error?: { message?: string } };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.locations.createError);
-        return;
-      }
-      router.push(`/warehouses/${warehouseId}/locations`);
-      router.refresh();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSubmitting(false);
-    }
+    await runSubmit(
+      async (idempotencyKey) => {
+        setError(null);
+        try {
+          const res = await fetch(`/api/v1/warehouses/${warehouseId}/locations`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({
+              code,
+              name,
+              level,
+              type,
+              parentId: parentId || null,
+            }),
+          });
+          const json = (await res.json()) as { error?: { message?: string } };
+          if (!res.ok) {
+            setError(json.error?.message ?? messages.locations.createError);
+            return false;
+          }
+          router.push(`/warehouses/${warehouseId}/locations`);
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (

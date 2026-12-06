@@ -14,6 +14,12 @@ export default async function ProtectedLayout({
   }
 
   const { actor } = session;
+  const canReadInbound =
+    hasPermission(actor, "po:read") ||
+    hasPermission(actor, "inbound_delivery:manage") ||
+    hasPermission(actor, "receiving:execute") ||
+    hasPermission(actor, "putaway:execute");
+  const canReadInventory = hasPermission(actor, "inventory:read");
   const canReadWarehouses = hasPermission(actor, "warehouse:read");
   const canReadMasterData = hasPermission(actor, "master_data:read");
   const canReadEmployees = hasPermission(actor, "employee:read");
@@ -26,6 +32,8 @@ export default async function ProtectedLayout({
         employeeCode: actor.employeeCode,
         email: actor.email,
       }}
+      canReadInbound={canReadInbound}
+      canReadInventory={canReadInventory}
       canReadWarehouses={canReadWarehouses}
       canReadMasterData={canReadMasterData}
       canReadEmployees={canReadEmployees}

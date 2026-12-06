@@ -11,6 +11,8 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
+import { parseStrictNonNegativeNumber } from "@/lib/numeric-input";
 
 interface CategoryOption {
   id: string;
@@ -30,7 +32,7 @@ export function NewProductClient() {
   const [baseUom, setBaseUom] = useState("PCS");
   const [minStock, setMinStock] = useState("0");
   const [description, setDescription] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,36 +55,52 @@ export function NewProductClient() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/v1/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sku,
-          name,
-          categoryId: categoryId || null,
-          baseUom,
-          minStock: Number(minStock || 0),
-          description: description.trim() || undefined,
-        }),
-      });
-      const json = (await res.json()) as {
-        product?: { id: string };
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.products.createError);
-        return;
-      }
-      router.push(json.product ? `/products/${json.product.id}` : "/products");
-      router.refresh();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSubmitting(false);
+    const parsedMinStock = parseStrictNonNegativeNumber(minStock, {
+      allowDecimal: false,
+    });
+    if (parsedMinStock === null) {
+      setError(messages.products.createError);
+      return;
     }
+    await runSubmit(
+      async (idempotencyKey) => {
+        setError(null);
+        try {
+          const res = await fetch("/api/v1/products", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({
+              sku,
+              name,
+              categoryId: categoryId || null,
+              baseUom,
+              minStock: parsedMinStock,
+              description: description.trim() || undefined,
+            }),
+          });
+          const json = (await res.json()) as {
+            product?: { id: string };
+            error?: { message?: string };
+          };
+          if (!res.ok) {
+            setError(json.error?.message ?? messages.products.createError);
+            return false;
+          }
+          router.push(
+            json.product ? `/products/${json.product.id}` : "/products",
+          );
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (
@@ -174,6 +192,8 @@ export function NewProductClient() {
                     id="minStock"
                     type="number"
                     min={0}
+                    step={1}
+                    required
                     value={minStock}
                     onChange={(e) => setMinStock(e.target.value)}
                   />

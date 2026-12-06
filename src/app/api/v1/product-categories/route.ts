@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { validationError } from "@/lib/errors";
+import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
@@ -40,7 +41,12 @@ export async function POST(request: Request) {
     const session = await requireSession();
     const input = await parseJsonBody(request, createCategorySchema);
     const meta = extractRequestMeta(request);
-    const result = await createCategory(session.actor, input, meta);
-    return NextResponse.json(result, { status: 201 });
+    return withIdempotency(
+      { request, actorId: session.actor.userId, requestPayload: input },
+      async () => {
+        const result = await createCategory(session.actor, input, meta);
+        return { status: 201, body: result };
+      },
+    );
   });
 }

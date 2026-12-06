@@ -11,6 +11,8 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
+import { parseStrictNonNegativeNumber } from "@/lib/numeric-input";
 
 interface CategoryOption {
   id: string;
@@ -43,7 +45,7 @@ export function EditProductClient({ productId }: { productId: string }) {
   const [minStock, setMinStock] = useState("0");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -100,31 +102,42 @@ export function EditProductClient({ productId }: { productId: string }) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/v1/products/${productId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          categoryId: categoryId || null,
-          minStock: Number(minStock || 0),
-          description: description.trim() || null,
-        }),
-      });
-      const json = (await res.json()) as { error?: { message?: string } };
-      if (!res.ok) {
-        setError(json.error?.message ?? messages.products.updateError);
-        return;
-      }
-      router.push("/products");
-      router.refresh();
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setSubmitting(false);
+    const parsedMinStock = parseStrictNonNegativeNumber(minStock, {
+      allowDecimal: false,
+    });
+    if (parsedMinStock === null) {
+      setError(messages.products.updateError);
+      return;
     }
+    await runSubmit(
+      async () => {
+        setError(null);
+        try {
+          const res = await fetch(`/api/v1/products/${productId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              categoryId: categoryId || null,
+              minStock: parsedMinStock,
+              description: description.trim() || null,
+            }),
+          });
+          const json = (await res.json()) as { error?: { message?: string } };
+          if (!res.ok) {
+            setError(json.error?.message ?? messages.products.updateError);
+            return false;
+          }
+          router.push("/products");
+          router.refresh();
+          return true;
+        } catch {
+          setError(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   return (
@@ -219,6 +232,8 @@ export function EditProductClient({ productId }: { productId: string }) {
                       id="minStock"
                       type="number"
                       min={0}
+                      step={1}
+                      required
                       value={minStock}
                       onChange={(e) => setMinStock(e.target.value)}
                     />
