@@ -8,6 +8,7 @@ import {
   ClipboardList,
   FileClock,
   Package,
+  PackageOpen,
   Settings,
   Truck,
   Users,
@@ -24,6 +25,7 @@ interface DashboardClientProps {
   warehousesCount: number;
   permissionsCount: number;
   canReadInbound: boolean;
+  canReadOutbound: boolean;
   canReadInventory: boolean;
   canReadWarehouses: boolean;
   canReadMasterData: boolean;
@@ -38,6 +40,7 @@ export function DashboardClient({
   warehousesCount,
   permissionsCount,
   canReadInbound,
+  canReadOutbound,
   canReadInventory,
   canReadWarehouses,
   canReadMasterData,
@@ -57,6 +60,14 @@ export function DashboardClient({
       title: messages.nav.inbound,
       href: "/inbound/purchase-orders",
       icon: ClipboardList,
+    });
+  }
+
+  if (canReadOutbound) {
+    quickLinks.push({
+      title: messages.nav.outbound,
+      href: "/outbound/sales-orders",
+      icon: PackageOpen,
     });
   }
 

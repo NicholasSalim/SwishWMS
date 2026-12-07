@@ -4,6 +4,8 @@ import { INITIAL_ROLES, PERMISSION_CATALOG } from "../src/server/security/permis
 import { seedMasterData } from "./seed-master-data";
 import { seedInventory } from "./seed-inventory";
 import { seedInbound } from "./seed-inbound";
+import { seedOutbound } from "./seed-outbound";
+import { seedInventoryControl } from "./seed-inventory-control";
 
 const prisma = new PrismaClient();
 
@@ -138,6 +140,8 @@ async function seedRbacAndDefaults() {
   if (process.env.SEED_DEMO_TRANSACTIONS === "true") {
     await seedInventory(prisma);
     await seedInbound(prisma);
+    await seedOutbound(prisma);
+    await seedInventoryControl(prisma);
   }
 
   console.log(

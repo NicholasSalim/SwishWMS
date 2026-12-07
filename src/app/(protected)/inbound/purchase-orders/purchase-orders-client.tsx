@@ -143,48 +143,46 @@ export function PurchaseOrdersClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            {messages.inbound.poTitle}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {messages.inbound.poSubtitle}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <InboundTabs active="po" />
-
-          {canManage ? (
-            <Link
-              href="/inbound/purchase-orders/new"
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              <Plus className="h-4 w-4" />
-              {messages.inbound.poCreate}
-            </Link>
-          ) : null}
-        </div>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {messages.inbound.poTitle}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {messages.inbound.poSubtitle}
+        </p>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <InboundTabs active="po" />
 
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={messages.inbound.poSearchPlaceholder}
-          className="sm:max-w-xs"
-        />
+        {canManage ? (
+          <Link
+            href="/inbound/purchase-orders/new"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+          >
+            <Plus className="h-4 w-4" />
+            {messages.inbound.poCreate}
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-[240px] flex-1">
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={messages.inbound.poSearchPlaceholder}
+            aria-label={messages.inbound.poSearchPlaceholder}
+          />
+        </div>
 
         {warehouses.length > 1 ? (
           <select
             aria-label={messages.inventory.filterWarehouseAria}
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">{messages.inventory.allWarehouses}</option>
             {warehouses.map((wh) => (
@@ -199,7 +197,7 @@ export function PurchaseOrdersClient({
           aria-label={messages.inbound.poFilterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">{messages.inbound.poAllStatuses}</option>
           {PO_STATUS_VALUES.map((st) => (
@@ -209,6 +207,8 @@ export function PurchaseOrdersClient({
           ))}
         </select>
       </div>
+
+      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">

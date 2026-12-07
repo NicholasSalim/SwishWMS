@@ -491,6 +491,77 @@ export async function releaseReservation(
   });
 }
 
+/**
+ * Partially or fully consumes an ACTIVE reservation during picking, decrementing
+ * InventoryBalance.qtyReserved by `consumeQty` and marking the reservation FULFILLED
+ * once fully consumed.
+ */
+export async function consumeReservation(
+  reservationId: string,
+  rawConsumeQty: number,
+  db: InventoryDbClient = defaultPrisma,
+) {
+  const consumeQty = roundQty(rawConsumeQty);
+  if (consumeQty <= 0) {
+    throw validationError("Jumlah konsumsi reservasi harus lebih dari 0.");
+  }
+
+  return runInTransaction(db, async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "inventory_reservations"
+        WHERE "id" = ${reservationId}
+        FOR UPDATE
+      `;
+    }
+
+    const reservation = await tx.inventoryReservation.findUnique({
+      where: { id: reservationId },
+    });
+
+    if (!reservation) {
+      throw notFoundError("Reservasi inventaris tidak ditemukan.");
+    }
+    if (reservation.status !== "ACTIVE") {
+      throw validationError(
+        "Reservasi ini sudah tidak aktif dan tidak dapat digunakan untuk picking.",
+      );
+    }
+
+    const currentQty = decimalToNumber(reservation.qty);
+    if (consumeQty > currentQty) {
+      throw validationError(
+        "Jumlah picking melebihi sisa reservasi pada lokasi ini.",
+      );
+    }
+
+    const locked = await ensureAndLockBalance(tx, {
+      warehouseId: reservation.warehouseId,
+      locationId: reservation.locationId,
+      productId: reservation.productId,
+      status: "AVAILABLE",
+    });
+
+    const nextReserved = roundQty(Math.max(0, locked.qtyReserved - consumeQty));
+    await tx.inventoryBalance.update({
+      where: { id: locked.id },
+      data: { qtyReserved: nextReserved },
+    });
+
+    const remainingReservationQty = roundQty(currentQty - consumeQty);
+    const updated = await tx.inventoryReservation.update({
+      where: { id: reservation.id },
+      data:
+        remainingReservationQty <= 0
+          ? { status: "FULFILLED", releasedAt: new Date() }
+          : { qty: remainingReservationQty },
+    });
+
+    return { reservation: updated, consumedQty: consumeQty };
+  });
+}
+
 function resolveAllowedWarehouseIds(
   actor: AuthenticatedActor,
   requestedWarehouseId?: string,

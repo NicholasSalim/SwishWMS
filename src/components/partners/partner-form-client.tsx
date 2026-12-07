@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import type { PartnerKind } from "@/server/modules/partners/partner.schema";
 
@@ -35,6 +36,7 @@ export function PartnerFormClient({
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -146,6 +148,11 @@ export function PartnerFormClient({
             );
             return false;
           }
+          toast.success(
+            mode === "create"
+              ? messages.toasts.partnerCreated
+              : messages.toasts.partnerUpdated,
+          );
           router.push(baseRoute);
           router.refresh();
           return true;

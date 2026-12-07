@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 
@@ -22,6 +23,7 @@ interface OptionItem {
 export function NewEmployeeClient() {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const [roles, setRoles] = useState<OptionItem[]>([]);
   const [warehouses, setWarehouses] = useState<OptionItem[]>([]);
   const [metaLoading, setMetaLoading] = useState(true);
@@ -88,6 +90,7 @@ export function NewEmployeeClient() {
             setError(json.error?.message ?? messages.employees.createError);
             return false;
           }
+          toast.success(messages.toasts.employeeCreated);
           router.push("/admin/employees");
           router.refresh();
           return true;

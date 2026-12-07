@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { ArrowLeftRight, Boxes } from "lucide-react";
+import { InventoryTabs } from "@/components/inventory/inventory-tabs";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -185,33 +184,16 @@ export function InventoryBalancesClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            {messages.inventory.title}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {messages.inventory.subtitle}
-          </p>
-        </div>
-
-        <div className="inline-flex rounded-lg border border-border bg-card p-1">
-          <Link
-            href="/inventory"
-            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-foreground"
-          >
-            <Boxes className="h-3.5 w-3.5" />
-            {messages.inventory.tabBalances}
-          </Link>
-          <Link
-            href="/inventory/movements"
-            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5" />
-            {messages.inventory.tabMovements}
-          </Link>
-        </div>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {messages.inventory.title}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {messages.inventory.subtitle}
+        </p>
       </div>
+
+      <InventoryTabs active="balances" />
 
       {/* Summary KPI cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

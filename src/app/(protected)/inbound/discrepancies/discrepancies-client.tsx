@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,6 +63,7 @@ export function DiscrepanciesClient({
 }) {
   const { messages } = useAppPreferences();
   const confirm = useConfirm();
+  const toast = useToast();
   const [rows, setRows] = useState<DiscrepancyRow[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
@@ -163,6 +165,7 @@ export function DiscrepanciesClient({
           setError(payload.error?.message ?? messages.inbound.discResolveError);
           return;
         }
+        toast.success(messages.toasts.discrepancyResolved);
         await loadData(page);
       } catch {
         setError(messages.common.networkError);
@@ -172,35 +175,36 @@ export function DiscrepanciesClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            {messages.inbound.discTitle}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {messages.inbound.discSubtitle}
-          </p>
-        </div>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {messages.inbound.discTitle}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {messages.inbound.discSubtitle}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <InboundTabs active="discrepancies" />
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
-
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={messages.inbound.discSearchPlaceholder}
-          className="sm:max-w-xs"
-        />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-[240px] flex-1">
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={messages.inbound.discSearchPlaceholder}
+            aria-label={messages.inbound.discSearchPlaceholder}
+          />
+        </div>
 
         {warehouses.length > 1 ? (
           <select
             aria-label={messages.inventory.filterWarehouseAria}
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">{messages.inventory.allWarehouses}</option>
             {warehouses.map((wh) => (
@@ -215,7 +219,7 @@ export function DiscrepanciesClient({
           aria-label={messages.inbound.discFilterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">{messages.inbound.poAllStatuses}</option>
           {DISCREPANCY_STATUS_VALUES.map((st) => (
@@ -225,6 +229,8 @@ export function DiscrepanciesClient({
           ))}
         </select>
       </div>
+
+      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">

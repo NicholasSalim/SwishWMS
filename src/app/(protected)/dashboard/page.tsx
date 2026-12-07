@@ -26,7 +26,23 @@ export default async function DashboardPage() {
         hasPermission(actor, "receiving:execute") ||
         hasPermission(actor, "putaway:execute")
       }
-      canReadInventory={hasPermission(actor, "inventory:read")}
+      canReadOutbound={
+        hasPermission(actor, "so:read") ||
+        hasPermission(actor, "do:manage") ||
+        hasPermission(actor, "picking:execute") ||
+        hasPermission(actor, "checking:verify") ||
+        hasPermission(actor, "packing:execute") ||
+        hasPermission(actor, "dispatch:post")
+      }
+      canReadInventory={
+        hasPermission(actor, "inventory:read") ||
+        hasPermission(actor, "stock_count:execute") ||
+        hasPermission(actor, "stock_count:approve") ||
+        hasPermission(actor, "inventory.adjustment:create") ||
+        hasPermission(actor, "inventory.adjustment:approve") ||
+        hasPermission(actor, "transfer:execute") ||
+        hasPermission(actor, "return:manage")
+      }
       canReadWarehouses={hasPermission(actor, "warehouse:read")}
       canReadMasterData={hasPermission(actor, "master_data:read")}
       canReadEmployees={hasPermission(actor, "employee:read")}

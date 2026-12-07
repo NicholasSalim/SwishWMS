@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 interface DeliveryOption {
@@ -41,6 +42,7 @@ export function NewReceivingClient({
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
 
   const defaultDelivery =
     deliveries.find((d) => d.id === preselectedDeliveryId) ?? deliveries[0];
@@ -130,6 +132,7 @@ export function NewReceivingClient({
             setError(payload.error?.message ?? messages.inbound.rcvCreateError);
             return false;
           }
+          toast.success(messages.toasts.receivingCreated);
           router.push(`/inbound/receiving/${payload.receiving.id}`);
           router.refresh();
           return true;

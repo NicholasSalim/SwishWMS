@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 
@@ -24,6 +25,7 @@ interface WarehouseDetail {
 export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -93,6 +95,7 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
             setError(json.error?.message ?? messages.warehouses.updateError);
             return false;
           }
+          toast.success(messages.toasts.warehouseUpdated);
           router.push("/warehouses");
           router.refresh();
           return true;

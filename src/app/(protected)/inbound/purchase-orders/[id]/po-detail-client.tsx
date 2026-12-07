@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { formatCurrencyIdr, formatDateId, formatDateTimeId, formatNumberId } from "@/lib/format";
 import type {
@@ -72,6 +73,7 @@ export function PoDetailClient({
   const router = useRouter();
   const { messages } = useAppPreferences();
   const confirm = useConfirm();
+  const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
@@ -106,6 +108,11 @@ export function PoDetailClient({
           setError(payload.error?.message ?? messages.inbound.poActionError);
           return false;
         }
+        toast.success(
+          action === "approve"
+            ? messages.toasts.poApproved
+            : messages.toasts.poCancelled,
+        );
         router.refresh();
         return true;
       } catch {

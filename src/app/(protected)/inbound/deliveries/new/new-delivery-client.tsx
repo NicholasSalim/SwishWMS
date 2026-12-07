@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 interface EligiblePoOption {
@@ -29,6 +30,7 @@ export function NewDeliveryClient({
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const defaultPoId =
     eligiblePos.find((p) => p.id === preselectedPoId)?.id ??
     eligiblePos[0]?.id ??
@@ -80,6 +82,7 @@ export function NewDeliveryClient({
             setError(payload.error?.message ?? messages.inbound.delCreateError);
             return false;
           }
+          toast.success(messages.toasts.deliveryCreated);
           router.push("/inbound/deliveries");
           router.refresh();
           return true;

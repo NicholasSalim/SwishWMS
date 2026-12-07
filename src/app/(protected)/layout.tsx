@@ -19,7 +19,21 @@ export default async function ProtectedLayout({
     hasPermission(actor, "inbound_delivery:manage") ||
     hasPermission(actor, "receiving:execute") ||
     hasPermission(actor, "putaway:execute");
-  const canReadInventory = hasPermission(actor, "inventory:read");
+  const canReadOutbound =
+    hasPermission(actor, "so:read") ||
+    hasPermission(actor, "do:manage") ||
+    hasPermission(actor, "picking:execute") ||
+    hasPermission(actor, "checking:verify") ||
+    hasPermission(actor, "packing:execute") ||
+    hasPermission(actor, "dispatch:post");
+  const canReadInventory =
+    hasPermission(actor, "inventory:read") ||
+    hasPermission(actor, "stock_count:execute") ||
+    hasPermission(actor, "stock_count:approve") ||
+    hasPermission(actor, "inventory.adjustment:create") ||
+    hasPermission(actor, "inventory.adjustment:approve") ||
+    hasPermission(actor, "transfer:execute") ||
+    hasPermission(actor, "return:manage");
   const canReadWarehouses = hasPermission(actor, "warehouse:read");
   const canReadMasterData = hasPermission(actor, "master_data:read");
   const canReadEmployees = hasPermission(actor, "employee:read");
@@ -33,6 +47,7 @@ export default async function ProtectedLayout({
         email: actor.email,
       }}
       canReadInbound={canReadInbound}
+      canReadOutbound={canReadOutbound}
       canReadInventory={canReadInventory}
       canReadWarehouses={canReadWarehouses}
       canReadMasterData={canReadMasterData}
