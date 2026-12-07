@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useKeyedSubmitLock, useSubmitLock } from "@/hooks/use-submit-lock";
@@ -89,6 +90,7 @@ export function ReceivingDetailClient({
   const router = useRouter();
   const { messages } = useAppPreferences();
   const confirm = useConfirm();
+  const toast = useToast();
   const isEditable = receiving.status === "IN_PROGRESS" && canExecute;
 
   const [drafts, setDrafts] = useState<
@@ -180,6 +182,7 @@ export function ReceivingDetailClient({
           setError(payload.error?.message ?? messages.inbound.rcvSaveItemError);
           return;
         }
+        toast.success(messages.toasts.receivingItemsSaved);
         router.refresh();
       } catch {
         setError(messages.common.networkError);
@@ -217,6 +220,7 @@ export function ReceivingDetailClient({
           setError(payload.error?.message ?? messages.inbound.rcvConfirmError);
           return false;
         }
+        toast.success(messages.toasts.grnConfirmed);
         router.refresh();
         return true;
       } catch {

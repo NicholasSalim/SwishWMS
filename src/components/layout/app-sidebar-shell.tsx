@@ -16,6 +16,7 @@ import {
   LogOut,
   Moon,
   Package,
+  PackageOpen,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -34,6 +35,7 @@ interface AppSidebarShellProps {
     email: string;
   };
   canReadInbound: boolean;
+  canReadOutbound: boolean;
   canReadInventory: boolean;
   canReadWarehouses: boolean;
   canReadMasterData: boolean;
@@ -54,6 +56,7 @@ function getInitials(name: string): string {
 export function AppSidebarShell({
   actor,
   canReadInbound,
+  canReadOutbound,
   canReadInventory,
   canReadWarehouses,
   canReadMasterData,
@@ -136,6 +139,12 @@ export function AppSidebarShell({
       label: messages.nav.inbound,
       icon: ClipboardList,
       visible: canReadInbound,
+    },
+    {
+      href: "/outbound/sales-orders",
+      label: messages.nav.outbound,
+      icon: PackageOpen,
+      visible: canReadOutbound,
     },
     {
       href: "/inventory",
@@ -308,7 +317,9 @@ export function AppSidebarShell({
               (item.href !== "/dashboard" &&
                 (pathname.startsWith(item.href) ||
                   (item.href === "/inbound/purchase-orders" &&
-                    pathname.startsWith("/inbound"))));
+                    pathname.startsWith("/inbound")) ||
+                  (item.href === "/outbound/sales-orders" &&
+                    pathname.startsWith("/outbound"))));
 
             return (
               <Link

@@ -126,35 +126,36 @@ export function PutawayListClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            {messages.inbound.putTitle}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {messages.inbound.putSubtitle}
-          </p>
-        </div>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {messages.inbound.putTitle}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {messages.inbound.putSubtitle}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <InboundTabs active="putaway" />
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
-
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={messages.inbound.putSearchPlaceholder}
-          className="sm:max-w-xs"
-        />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-[240px] flex-1">
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={messages.inbound.putSearchPlaceholder}
+            aria-label={messages.inbound.putSearchPlaceholder}
+          />
+        </div>
 
         {warehouses.length > 1 ? (
           <select
             aria-label={messages.inventory.filterWarehouseAria}
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">{messages.inventory.allWarehouses}</option>
             {warehouses.map((wh) => (
@@ -169,7 +170,7 @@ export function PutawayListClient({
           aria-label={messages.inbound.putFilterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">{messages.inbound.poAllStatuses}</option>
           {PUTAWAY_STATUS_VALUES.map((st) => (
@@ -179,6 +180,8 @@ export function PutawayListClient({
           ))}
         </select>
       </div>
+
+      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">

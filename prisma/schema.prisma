@@ -124,6 +124,92 @@ enum PutawayStatus {
   CANCELLED
 }
 
+enum SalesOrderStatus {
+  DRAFT
+  APPROVED
+  PARTIALLY_FULFILLED
+  FULFILLED
+  CANCELLED
+}
+
+enum DeliveryOrderStatus {
+  OPEN
+  PICKING
+  PICKED
+  CHECKING
+  PACKED
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
+enum PickingTaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ShipmentStatus {
+  STAGED
+  DISPATCHED
+  DELIVERED
+  PARTIALLY_DELIVERED
+  FAILED
+  CANCELLED
+}
+
+enum PodStatus {
+  DELIVERED
+  PARTIALLY_DELIVERED
+  FAILED
+}
+
+enum StockCountType {
+  FULL_OPNAME
+  CYCLE_COUNT
+}
+
+enum StockCountStatus {
+  DRAFT
+  IN_PROGRESS
+  PENDING_REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum TransferScope {
+  INTERNAL_BIN
+  INTER_WAREHOUSE
+}
+
+enum TransferStatus {
+  DRAFT
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+}
+
+enum ReturnType {
+  CUSTOMER_RETURN
+  SUPPLIER_RETURN
+}
+
+enum ReturnStatus {
+  REGISTERED
+  INSPECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum ReturnDisposition {
+  RESTOCK_AVAILABLE
+  QUARANTINE
+  DAMAGED
+  SUPPLIER_RETURN
+  DISPOSAL
+}
+
 model User {
   id                 String     @id @default(cuid())
   employeeCode       String     @unique @map("employee_code")
@@ -156,6 +242,28 @@ model User {
   resolvedDiscrepancies  Discrepancy[]          @relation("DiscrepancyResolver")
   assignedPutaways       PutawayTask[]          @relation("PutawayAssignee")
   completedPutaways      PutawayTask[]          @relation("PutawayCompleter")
+  createdSalesOrders     SalesOrder[]           @relation("SoCreator")
+  approvedSalesOrders    SalesOrder[]           @relation("SoApprover")
+  createdDeliveryOrders  DeliveryOrder[]        @relation("DoCreator")
+  checkedDeliveryOrders  DeliveryOrder[]        @relation("DoChecker")
+  packedDeliveryOrders   DeliveryOrder[]        @relation("DoPacker")
+  assignedPickingTasks   PickingTask[]          @relation("PickingAssignee")
+  pickedTasks            PickingTask[]          @relation("PickingCompleter")
+  packedPackages         Package[]              @relation("PackagePacker")
+  createdShipments       Shipment[]             @relation("ShipmentCreator")
+  dispatchedShipments    Shipment[]             @relation("ShipmentDispatcher")
+  recordedPods           ProofOfDelivery[]      @relation("PodRecorder")
+  rejectedAdjustments    InventoryAdjustment[]  @relation("AdjustmentRejecter")
+  createdStockCounts     StockCount[]           @relation("StockCountCreator")
+  countedStockCounts     StockCount[]           @relation("StockCountCounter")
+  approvedStockCounts    StockCount[]           @relation("StockCountApprover")
+  countedStockItems      StockCountItem[]       @relation("StockCountItemCounter")
+  recountedStockItems    StockCountItem[]       @relation("StockCountItemRecounter")
+  createdTransfers       InternalTransfer[]     @relation("TransferCreator")
+  completedTransfers     InternalTransfer[]     @relation("TransferCompleter")
+  createdReturns         ReturnOrder[]          @relation("ReturnCreator")
+  inspectedReturns       ReturnOrder[]          @relation("ReturnInspector")
+  completedReturns       ReturnOrder[]          @relation("ReturnCompleter")
 
   @@index([status])
   @@map("users")
@@ -259,6 +367,15 @@ model Warehouse {
   goodsReceiptNotes     GoodsReceiptNote[]
   discrepancies         Discrepancy[]
   putawayTasks          PutawayTask[]
+  salesOrders           SalesOrder[]
+  deliveryOrders        DeliveryOrder[]
+  pickingTasks          PickingTask[]
+  packages              Package[]
+  shipments             Shipment[]
+  stockCounts           StockCount[]
+  transfersFrom         InternalTransfer[] @relation("TransferFromWarehouse")
+  transfersTo           InternalTransfer[] @relation("TransferToWarehouse")
+  returnOrders          ReturnOrder[]
 
   @@index([isActive])
   @@map("warehouses")
@@ -287,6 +404,15 @@ model Location {
   quarantineLocations      Receiving[]               @relation("ReceivingQuarantineLocation")
   putawayFromLocations     PutawayTask[]             @relation("PutawayFromLocation")
   putawayToLocations       PutawayTask[]             @relation("PutawayToLocation")
+  stagingDeliveryOrders    DeliveryOrder[]           @relation("DoStagingLocation")
+  pickingFromLocations     PickingTask[]             @relation("PickingFromLocation")
+  pickingToLocations       PickingTask[]             @relation("PickingToLocation")
+  dispatchShipments        Shipment[]                @relation("ShipmentDispatchLocation")
+  stockCountItems          StockCountItem[]
+  transferFromItems        InternalTransferItem[]    @relation("TransferFromLocation")
+  transferToItems          InternalTransferItem[]    @relation("TransferToLocation")
+  returnReceivingOrders    ReturnOrder[]             @relation("ReturnReceivingLocation")
+  returnTargetItems        ReturnOrderItem[]         @relation("ReturnTargetLocation")
 
   @@unique([warehouseId, code])
   @@index([warehouseId, parentId])
@@ -334,6 +460,13 @@ model Product {
   receivingItems           ReceivingItem[]
   discrepancies            Discrepancy[]
   putawayTasks             PutawayTask[]
+  salesOrderItems          SalesOrderItem[]
+  deliveryOrderItems       DeliveryOrderItem[]
+  pickingTasks             PickingTask[]
+  packageItems             PackageItem[]
+  stockCountItems          StockCountItem[]
+  transferItems            InternalTransferItem[]
+  returnOrderItems         ReturnOrderItem[]
 
   @@index([categoryId])
   @@index([isActive])
@@ -383,6 +516,7 @@ model Supplier {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   purchaseOrders PurchaseOrder[]
+  returnOrders   ReturnOrder[]
 
   @@index([isActive])
   @@map("suppliers")
@@ -399,6 +533,9 @@ model Customer {
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
+
+  salesOrders  SalesOrder[]
+  returnOrders ReturnOrder[]
 
   @@index([isActive])
   @@map("customers")
@@ -577,24 +714,31 @@ model InventoryReservation {
 }
 
 model InventoryAdjustment {
-  id            String           @id @default(cuid())
-  code          String           @unique
-  warehouseId   String           @map("warehouse_id")
-  status        AdjustmentStatus @default(DRAFT)
-  reason        String
-  requestedById String           @map("requested_by_id")
-  approvedById  String?          @map("approved_by_id")
-  approvedAt    DateTime?        @map("approved_at")
-  postedAt      DateTime?        @map("posted_at")
-  createdAt     DateTime         @default(now()) @map("created_at")
-  updatedAt     DateTime         @updatedAt @map("updated_at")
+  id              String           @id @default(cuid())
+  code            String           @unique
+  warehouseId     String           @map("warehouse_id")
+  stockCountId    String?          @map("stock_count_id")
+  status          AdjustmentStatus @default(DRAFT)
+  reason          String
+  rejectionReason String?          @map("rejection_reason")
+  requestedById   String           @map("requested_by_id")
+  approvedById    String?          @map("approved_by_id")
+  approvedAt      DateTime?        @map("approved_at")
+  rejectedById    String?          @map("rejected_by_id")
+  rejectedAt      DateTime?        @map("rejected_at")
+  postedAt        DateTime?        @map("posted_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
 
   warehouse   Warehouse                 @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  stockCount  StockCount?               @relation(fields: [stockCountId], references: [id], onDelete: SetNull)
   requestedBy User                      @relation("AdjustmentRequester", fields: [requestedById], references: [id], onDelete: Restrict)
   approvedBy  User?                     @relation("AdjustmentApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedBy  User?                     @relation("AdjustmentRejecter", fields: [rejectedById], references: [id], onDelete: SetNull)
   items       InventoryAdjustmentItem[]
 
   @@index([warehouseId, status])
+  @@index([stockCountId])
   @@index([requestedById])
   @@map("inventory_adjustments")
 }
@@ -825,4 +969,416 @@ model PutawayTask {
   @@index([productId])
   @@index([createdAt])
   @@map("putaway_tasks")
+}
+
+model SalesOrder {
+  id            String           @id @default(cuid())
+  code          String           @unique
+  warehouseId   String           @map("warehouse_id")
+  customerId    String           @map("customer_id")
+  status        SalesOrderStatus @default(DRAFT)
+  expectedDate  DateTime?        @map("expected_date")
+  customerPoRef String?          @map("customer_po_ref")
+  notes         String?
+  createdById   String           @map("created_by_id")
+  approvedById  String?          @map("approved_by_id")
+  approvedAt    DateTime?        @map("approved_at")
+  cancelledAt   DateTime?        @map("cancelled_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  warehouse      Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  customer       Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy      User             @relation("SoCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy     User?            @relation("SoApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items          SalesOrderItem[]
+  deliveryOrders DeliveryOrder[]
+  returnOrders   ReturnOrder[]
+
+  @@index([warehouseId, status])
+  @@index([customerId])
+  @@index([createdAt])
+  @@map("sales_orders")
+}
+
+model SalesOrderItem {
+  id                String   @id @default(cuid())
+  salesOrderId      String   @map("sales_order_id")
+  productId         String   @map("product_id")
+  uomCode           String   @map("uom_code")
+  orderedQty        Decimal  @map("ordered_qty") @db.Decimal(18, 6)
+  orderedBaseQty    Decimal  @map("ordered_base_qty") @db.Decimal(18, 6)
+  reservedBaseQty   Decimal  @default(0) @map("reserved_base_qty") @db.Decimal(18, 6)
+  dispatchedBaseQty Decimal  @default(0) @map("dispatched_base_qty") @db.Decimal(18, 6)
+  unitPrice         Decimal? @map("unit_price") @db.Decimal(18, 2)
+  notes             String?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  salesOrder         SalesOrder          @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  product            Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  deliveryOrderItems DeliveryOrderItem[]
+
+  @@index([salesOrderId])
+  @@index([productId])
+  @@map("sales_order_items")
+}
+
+model DeliveryOrder {
+  id                String              @id @default(cuid())
+  code              String              @unique
+  warehouseId       String              @map("warehouse_id")
+  salesOrderId      String              @map("sales_order_id")
+  stagingLocationId String              @map("staging_location_id")
+  status            DeliveryOrderStatus @default(OPEN)
+  notes             String?
+  createdById       String              @map("created_by_id")
+  checkedById       String?             @map("checked_by_id")
+  checkedAt         DateTime?           @map("checked_at")
+  packedById        String?             @map("packed_by_id")
+  packedAt          DateTime?           @map("packed_at")
+  dispatchedAt      DateTime?           @map("dispatched_at")
+  cancelledAt       DateTime?           @map("cancelled_at")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  warehouse       Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  salesOrder      SalesOrder          @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
+  stagingLocation Location            @relation("DoStagingLocation", fields: [stagingLocationId], references: [id], onDelete: Restrict)
+  createdBy       User                @relation("DoCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  checkedBy       User?               @relation("DoChecker", fields: [checkedById], references: [id], onDelete: SetNull)
+  packedBy        User?               @relation("DoPacker", fields: [packedById], references: [id], onDelete: SetNull)
+  items           DeliveryOrderItem[]
+  pickingTasks    PickingTask[]
+  packages        Package[]
+  shipment        Shipment?
+
+  @@index([warehouseId, status])
+  @@index([salesOrderId])
+  @@index([createdAt])
+  @@map("delivery_orders")
+}
+
+model DeliveryOrderItem {
+  id                String   @id @default(cuid())
+  deliveryOrderId   String   @map("delivery_order_id")
+  salesOrderItemId  String   @map("sales_order_item_id")
+  productId         String   @map("product_id")
+  requestedBaseQty  Decimal  @map("requested_base_qty") @db.Decimal(18, 6)
+  pickedBaseQty     Decimal  @default(0) @map("picked_base_qty") @db.Decimal(18, 6)
+  checkedBaseQty    Decimal  @default(0) @map("checked_base_qty") @db.Decimal(18, 6)
+  packedBaseQty     Decimal  @default(0) @map("packed_base_qty") @db.Decimal(18, 6)
+  dispatchedBaseQty Decimal  @default(0) @map("dispatched_base_qty") @db.Decimal(18, 6)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  deliveryOrder  DeliveryOrder  @relation(fields: [deliveryOrderId], references: [id], onDelete: Cascade)
+  salesOrderItem SalesOrderItem @relation(fields: [salesOrderItemId], references: [id], onDelete: Restrict)
+  product        Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  pickingTasks   PickingTask[]
+  packageItems   PackageItem[]
+
+  @@unique([deliveryOrderId, salesOrderItemId])
+  @@index([deliveryOrderId])
+  @@index([salesOrderItemId])
+  @@index([productId])
+  @@map("delivery_order_items")
+}
+
+model PickingTask {
+  id                  String            @id @default(cuid())
+  code                String            @unique
+  warehouseId         String            @map("warehouse_id")
+  deliveryOrderId     String            @map("delivery_order_id")
+  deliveryOrderItemId String            @map("delivery_order_item_id")
+  productId           String            @map("product_id")
+  fromLocationId      String            @map("from_location_id")
+  toLocationId        String            @map("to_location_id")
+  reservationId       String?           @map("reservation_id")
+  requiredBaseQty     Decimal           @map("required_base_qty") @db.Decimal(18, 6)
+  pickedBaseQty       Decimal           @default(0) @map("picked_base_qty") @db.Decimal(18, 6)
+  status              PickingTaskStatus @default(PENDING)
+  assignedToId        String?           @map("assigned_to_id")
+  pickedById          String?           @map("picked_by_id")
+  pickedAt            DateTime?         @map("picked_at")
+  notes               String?
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+
+  warehouse         Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  deliveryOrder     DeliveryOrder     @relation(fields: [deliveryOrderId], references: [id], onDelete: Cascade)
+  deliveryOrderItem DeliveryOrderItem @relation(fields: [deliveryOrderItemId], references: [id], onDelete: Cascade)
+  product           Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  fromLocation      Location          @relation("PickingFromLocation", fields: [fromLocationId], references: [id], onDelete: Restrict)
+  toLocation        Location          @relation("PickingToLocation", fields: [toLocationId], references: [id], onDelete: Restrict)
+  assignedTo        User?             @relation("PickingAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  pickedBy          User?             @relation("PickingCompleter", fields: [pickedById], references: [id], onDelete: SetNull)
+
+  @@index([warehouseId, status])
+  @@index([deliveryOrderId])
+  @@index([reservationId])
+  @@index([productId])
+  @@index([createdAt])
+  @@map("picking_tasks")
+}
+
+model Package {
+  id              String    @id @default(cuid())
+  code            String    @unique
+  warehouseId     String    @map("warehouse_id")
+  deliveryOrderId String    @map("delivery_order_id")
+  weightKg        Decimal   @map("weight_kg") @db.Decimal(10, 3)
+  lengthCm        Decimal?  @map("length_cm") @db.Decimal(10, 2)
+  widthCm         Decimal?  @map("width_cm") @db.Decimal(10, 2)
+  heightCm        Decimal?  @map("height_cm") @db.Decimal(10, 2)
+  notes           String?
+  packedById      String    @map("packed_by_id")
+  verifiedAt      DateTime? @map("verified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  warehouse     Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  deliveryOrder DeliveryOrder @relation(fields: [deliveryOrderId], references: [id], onDelete: Cascade)
+  packedBy      User          @relation("PackagePacker", fields: [packedById], references: [id], onDelete: Restrict)
+  items         PackageItem[]
+
+  @@index([warehouseId])
+  @@index([deliveryOrderId])
+  @@map("packages")
+}
+
+model PackageItem {
+  id                  String   @id @default(cuid())
+  packageId           String   @map("package_id")
+  deliveryOrderItemId String   @map("delivery_order_item_id")
+  productId           String   @map("product_id")
+  qtyBase             Decimal  @map("qty_base") @db.Decimal(18, 6)
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  package           Package           @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  deliveryOrderItem DeliveryOrderItem @relation(fields: [deliveryOrderItemId], references: [id], onDelete: Restrict)
+  product           Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([packageId, deliveryOrderItemId])
+  @@index([packageId])
+  @@index([deliveryOrderItemId])
+  @@map("package_items")
+}
+
+model Shipment {
+  id                 String         @id @default(cuid())
+  code               String         @unique
+  suratJalanCode     String         @unique @map("surat_jalan_code")
+  warehouseId        String         @map("warehouse_id")
+  deliveryOrderId    String         @unique @map("delivery_order_id")
+  dispatchLocationId String?        @map("dispatch_location_id")
+  carrierName        String?        @map("carrier_name")
+  vehicleNumber      String?        @map("vehicle_number")
+  driverName         String?        @map("driver_name")
+  driverPhone        String?        @map("driver_phone")
+  trackingNumber     String?        @map("tracking_number")
+  status             ShipmentStatus @default(STAGED)
+  notes              String?
+  createdById        String         @map("created_by_id")
+  dispatchedById     String?        @map("dispatched_by_id")
+  dispatchedAt       DateTime?      @map("dispatched_at")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  warehouse        Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  deliveryOrder    DeliveryOrder    @relation(fields: [deliveryOrderId], references: [id], onDelete: Restrict)
+  dispatchLocation Location?        @relation("ShipmentDispatchLocation", fields: [dispatchLocationId], references: [id], onDelete: SetNull)
+  createdBy        User             @relation("ShipmentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  dispatchedBy     User?            @relation("ShipmentDispatcher", fields: [dispatchedById], references: [id], onDelete: SetNull)
+  pod              ProofOfDelivery?
+  returnOrders     ReturnOrder[]
+
+  @@index([warehouseId, status])
+  @@index([createdAt])
+  @@map("shipments")
+}
+
+model ProofOfDelivery {
+  id             String    @id @default(cuid())
+  shipmentId     String    @unique @map("shipment_id")
+  status         PodStatus @default(DELIVERED)
+  recipientName  String    @map("recipient_name")
+  recipientTitle String?   @map("recipient_title")
+  receivedAt     DateTime  @map("received_at")
+  notes          String?
+  recordedById   String    @map("recorded_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  recordedBy User     @relation("PodRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@map("proofs_of_delivery")
+}
+
+model StockCount {
+  id           String           @id @default(cuid())
+  code         String           @unique
+  warehouseId  String           @map("warehouse_id")
+  type         StockCountType   @default(CYCLE_COUNT)
+  isBlind      Boolean          @default(true) @map("is_blind")
+  status       StockCountStatus @default(IN_PROGRESS)
+  notes        String?
+  createdById  String           @map("created_by_id")
+  countedById  String?          @map("counted_by_id")
+  approvedById String?          @map("approved_by_id")
+  submittedAt  DateTime?        @map("submitted_at")
+  completedAt  DateTime?        @map("completed_at")
+  cancelledAt  DateTime?        @map("cancelled_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  warehouse   Warehouse             @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  createdBy   User                  @relation("StockCountCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  countedBy   User?                 @relation("StockCountCounter", fields: [countedById], references: [id], onDelete: SetNull)
+  approvedBy  User?                 @relation("StockCountApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items       StockCountItem[]
+  adjustments InventoryAdjustment[]
+
+  @@index([warehouseId, status])
+  @@index([createdAt])
+  @@map("stock_counts")
+}
+
+model StockCountItem {
+  id                String      @id @default(cuid())
+  stockCountId      String      @map("stock_count_id")
+  locationId        String      @map("location_id")
+  productId         String      @map("product_id")
+  stockStatus       StockStatus @default(AVAILABLE) @map("stock_status")
+  expectedQty       Decimal     @map("expected_qty") @db.Decimal(18, 6)
+  countedQty        Decimal?    @map("counted_qty") @db.Decimal(18, 6)
+  recountQty        Decimal?    @map("recount_qty") @db.Decimal(18, 6)
+  varianceQty       Decimal?    @map("variance_qty") @db.Decimal(18, 6)
+  needsRecount      Boolean     @default(false) @map("needs_recount")
+  investigationNote String?     @map("investigation_note")
+  countedById       String?     @map("counted_by_id")
+  countedAt         DateTime?   @map("counted_at")
+  recountedById     String?     @map("recounted_by_id")
+  recountedAt       DateTime?   @map("recounted_at")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  stockCount  StockCount @relation(fields: [stockCountId], references: [id], onDelete: Cascade)
+  location    Location   @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  product     Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+  countedBy   User?      @relation("StockCountItemCounter", fields: [countedById], references: [id], onDelete: SetNull)
+  recountedBy User?      @relation("StockCountItemRecounter", fields: [recountedById], references: [id], onDelete: SetNull)
+
+  @@unique([stockCountId, locationId, productId, stockStatus])
+  @@index([stockCountId])
+  @@index([locationId, productId])
+  @@map("stock_count_items")
+}
+
+model InternalTransfer {
+  id              String         @id @default(cuid())
+  code            String         @unique
+  scope           TransferScope  @default(INTERNAL_BIN)
+  fromWarehouseId String         @map("from_warehouse_id")
+  toWarehouseId   String         @map("to_warehouse_id")
+  status          TransferStatus @default(DRAFT)
+  notes           String?
+  createdById     String         @map("created_by_id")
+  completedById   String?        @map("completed_by_id")
+  completedAt     DateTime?      @map("completed_at")
+  cancelledAt     DateTime?      @map("cancelled_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  fromWarehouse Warehouse              @relation("TransferFromWarehouse", fields: [fromWarehouseId], references: [id], onDelete: Restrict)
+  toWarehouse   Warehouse              @relation("TransferToWarehouse", fields: [toWarehouseId], references: [id], onDelete: Restrict)
+  createdBy     User                   @relation("TransferCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  completedBy   User?                  @relation("TransferCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  items         InternalTransferItem[]
+
+  @@index([fromWarehouseId, status])
+  @@index([toWarehouseId, status])
+  @@index([createdAt])
+  @@map("internal_transfers")
+}
+
+model InternalTransferItem {
+  id             String      @id @default(cuid())
+  transferId     String      @map("transfer_id")
+  productId      String      @map("product_id")
+  fromLocationId String      @map("from_location_id")
+  toLocationId   String      @map("to_location_id")
+  fromStatus     StockStatus @default(AVAILABLE) @map("from_status")
+  toStatus       StockStatus @default(AVAILABLE) @map("to_status")
+  qtyBase        Decimal     @map("qty_base") @db.Decimal(18, 6)
+  notes          String?
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  transfer     InternalTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product      Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  fromLocation Location         @relation("TransferFromLocation", fields: [fromLocationId], references: [id], onDelete: Restrict)
+  toLocation   Location         @relation("TransferToLocation", fields: [toLocationId], references: [id], onDelete: Restrict)
+
+  @@index([transferId])
+  @@index([productId])
+  @@map("internal_transfer_items")
+}
+
+model ReturnOrder {
+  id                  String       @id @default(cuid())
+  code                String       @unique
+  warehouseId         String       @map("warehouse_id")
+  type                ReturnType   @default(CUSTOMER_RETURN)
+  status              ReturnStatus @default(REGISTERED)
+  salesOrderId        String?      @map("sales_order_id")
+  shipmentId          String?      @map("shipment_id")
+  customerId          String?      @map("customer_id")
+  supplierId          String?      @map("supplier_id")
+  receivingLocationId String       @map("receiving_location_id")
+  reason              String
+  notes               String?
+  createdById         String       @map("created_by_id")
+  inspectedById       String?      @map("inspected_by_id")
+  inspectedAt         DateTime?    @map("inspected_at")
+  completedById       String?      @map("completed_by_id")
+  completedAt         DateTime?    @map("completed_at")
+  cancelledAt         DateTime?    @map("cancelled_at")
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+
+  warehouse         Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  salesOrder        SalesOrder?       @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+  shipment          Shipment?         @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+  customer          Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  supplier          Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  receivingLocation Location          @relation("ReturnReceivingLocation", fields: [receivingLocationId], references: [id], onDelete: Restrict)
+  createdBy         User              @relation("ReturnCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  inspectedBy       User?             @relation("ReturnInspector", fields: [inspectedById], references: [id], onDelete: SetNull)
+  completedBy       User?             @relation("ReturnCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  items             ReturnOrderItem[]
+
+  @@index([warehouseId, status])
+  @@index([salesOrderId])
+  @@index([createdAt])
+  @@map("return_orders")
+}
+
+model ReturnOrderItem {
+  id               String             @id @default(cuid())
+  returnOrderId    String             @map("return_order_id")
+  productId        String             @map("product_id")
+  returnedBaseQty  Decimal            @map("returned_base_qty") @db.Decimal(18, 6)
+  disposition      ReturnDisposition?
+  targetLocationId String?            @map("target_location_id")
+  inspectionNote   String?            @map("inspection_note")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  returnOrder    ReturnOrder @relation(fields: [returnOrderId], references: [id], onDelete: Cascade)
+  product        Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  targetLocation Location?   @relation("ReturnTargetLocation", fields: [targetLocationId], references: [id], onDelete: SetNull)
+
+  @@index([returnOrderId])
+  @@index([productId])
+  @@map("return_order_items")
 }

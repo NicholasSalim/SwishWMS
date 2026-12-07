@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { isFractionalUom } from "@/lib/uom";
 
@@ -53,6 +54,7 @@ export function NewPoClient({
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const firstProduct = products[0];
 
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? "");
@@ -165,6 +167,7 @@ export function NewPoClient({
             return false;
           }
 
+          toast.success(messages.toasts.poCreated);
           router.push(`/inbound/purchase-orders/${payload.purchaseOrder.id}`);
           router.refresh();
           return true;

@@ -10,11 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 
 export function NewWarehouseClient() {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
@@ -46,6 +48,7 @@ export function NewWarehouseClient() {
             setError(json.error?.message ?? messages.warehouses.createError);
             return false;
           }
+          toast.success(messages.toasts.warehouseCreated);
           router.push("/warehouses");
           router.refresh();
           return true;

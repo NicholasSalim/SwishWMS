@@ -136,47 +136,46 @@ export function ReceivingListClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            {messages.inbound.rcvTitle}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {messages.inbound.rcvSubtitle}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <InboundTabs active="receiving" />
-          {canExecute ? (
-            <Link
-              href="/inbound/receiving/new"
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              <Plus className="h-4 w-4" />
-              {messages.inbound.rcvCreate}
-            </Link>
-          ) : null}
-        </div>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {messages.inbound.rcvTitle}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {messages.inbound.rcvSubtitle}
+        </p>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <InboundTabs active="receiving" />
 
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={messages.inbound.rcvSearchPlaceholder}
-          className="sm:max-w-xs"
-        />
+        {canExecute ? (
+          <Link
+            href="/inbound/receiving/new"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+          >
+            <Plus className="h-4 w-4" />
+            {messages.inbound.rcvCreate}
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-[240px] flex-1">
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={messages.inbound.rcvSearchPlaceholder}
+            aria-label={messages.inbound.rcvSearchPlaceholder}
+          />
+        </div>
 
         {warehouses.length > 1 ? (
           <select
             aria-label={messages.inventory.filterWarehouseAria}
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">{messages.inventory.allWarehouses}</option>
             {warehouses.map((wh) => (
@@ -191,7 +190,7 @@ export function ReceivingListClient({
           aria-label={messages.inbound.rcvFilterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">{messages.inbound.poAllStatuses}</option>
           {RECEIVING_STATUS_VALUES.map((st) => (
@@ -201,6 +200,8 @@ export function ReceivingListClient({
           ))}
         </select>
       </div>
+
+      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">

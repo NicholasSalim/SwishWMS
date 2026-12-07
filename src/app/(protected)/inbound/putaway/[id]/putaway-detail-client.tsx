@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -54,6 +55,7 @@ export function PutawayDetailClient({
   const router = useRouter();
   const { messages } = useAppPreferences();
   const confirm = useConfirm();
+  const toast = useToast();
   const isActionable =
     canExecute && (task.status === "PENDING" || task.status === "IN_PROGRESS");
 
@@ -110,6 +112,7 @@ export function PutawayDetailClient({
           setError(payload.error?.message ?? messages.inbound.putConfirmError);
           return false;
         }
+        toast.success(messages.toasts.putawayConfirmed);
         router.refresh();
         return true;
       } catch {
