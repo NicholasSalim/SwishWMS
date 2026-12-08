@@ -4,6 +4,7 @@ import { AppError } from "@/lib/errors";
 import type { AuthenticatedActor } from "@/server/security/rbac";
 import {
   confirmGrn,
+  createDiscrepancy,
   createReceiving,
   recordReceivingItem,
   resolveDiscrepancy,
@@ -572,5 +573,242 @@ describe("receiving.service (receiving, discrepancies & GRN confirmation)", () =
       } as unknown as PrismaClient,
     );
     expect(result.duplicated).toBe(false);
+  });
+
+  it("enforces discrepancy type-vs-quantity rules and anchors expectedQty to the receiving line", async () => {
+    const makeDiscDb = (openDiscrepancies: Array<{ productId: string; type: string }> = []) =>
+      ({
+        receiving: {
+          findUnique: vi.fn(async () => ({
+            id: "rcv-1",
+            code: "RCV-WH01-202612-0001",
+            warehouseId: "wh-1",
+            status: "IN_PROGRESS",
+            items: [{ productId: "prod-1", expectedBaseQty: 10 }],
+            discrepancies: openDiscrepancies,
+          })),
+        },
+        product: {
+          findUnique: vi.fn(async () => ({ id: "prod-1", baseUom: "PCS" })),
+        },
+        $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+          fn({
+            discrepancy: {
+              create: vi.fn(async () => ({
+                id: "disc-new",
+                type: "SHORTAGE",
+                status: "OPEN",
+              })),
+            },
+            auditLog: { create: vi.fn(async () => ({})) },
+          }),
+        ),
+      }) as unknown as PrismaClient;
+
+    // SHORTAGE with actualQty >= expectedQty -> rejected
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-1",
+          productId: "prod-1",
+          type: "SHORTAGE",
+          expectedQty: 10,
+          actualQty: 11,
+          description: "Invalid shortage with excess actual",
+        },
+        META,
+        makeDiscDb(),
+      ),
+    ).rejects.toThrow(AppError);
+
+    // EXCESS with actualQty <= expectedQty -> rejected
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-1",
+          productId: "prod-1",
+          type: "EXCESS",
+          expectedQty: 10,
+          actualQty: 10,
+          description: "Invalid excess equal to expected",
+        },
+        META,
+        makeDiscDb(),
+      ),
+    ).rejects.toThrow(AppError);
+
+    // DAMAGED with actualQty > expectedQty -> rejected
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-1",
+          productId: "prod-1",
+          type: "DAMAGED",
+          expectedQty: 10,
+          actualQty: 11,
+          description: "Damaged exceeds expected",
+        },
+        META,
+        makeDiscDb(),
+      ),
+    ).rejects.toThrow(AppError);
+
+    // Mismatched expectedQty vs receiving line -> rejected
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-1",
+          productId: "prod-1",
+          type: "SHORTAGE",
+          expectedQty: 20,
+          actualQty: 8,
+          description: "Expected qty does not match line",
+        },
+        META,
+        makeDiscDb(),
+      ),
+    ).rejects.toThrow(AppError);
+
+    // Duplicate OPEN discrepancy for same product + type -> rejected
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-1",
+          productId: "prod-1",
+          type: "SHORTAGE",
+          expectedQty: 10,
+          actualQty: 8,
+          description: "Duplicate open shortage",
+        },
+        META,
+        makeDiscDb([{ productId: "prod-1", type: "SHORTAGE" }]),
+      ),
+    ).rejects.toThrow(AppError);
+
+    // Contradictory SHORTAGE + EXCESS on same product -> rejected
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-1",
+          productId: "prod-1",
+          type: "EXCESS",
+          expectedQty: 10,
+          actualQty: 12,
+          description: "Contradictory excess while shortage is open",
+        },
+        META,
+        makeDiscDb([{ productId: "prod-1", type: "SHORTAGE" }]),
+      ),
+    ).rejects.toThrow(AppError);
+
+    // Valid SHORTAGE -> succeeds
+    const created = await createDiscrepancy(
+      makeActor(),
+      {
+        receivingId: "rcv-1",
+        productId: "prod-1",
+        type: "SHORTAGE",
+        expectedQty: 10,
+        actualQty: 8,
+        description: "Missing 2 units from carton",
+      },
+      META,
+      makeDiscDb(),
+    );
+    expect(created.status).toBe("OPEN");
+  });
+
+  it("blocks GRN confirmation when a REJECTED discrepancy still conflicts with receiving quantities", async () => {
+    const makeRejectedTx = (
+      goodBaseQty: number,
+      quarantineBaseQty: number,
+      discrepancies: Array<{
+        id: string;
+        status: string;
+        type: string;
+        productId: string;
+        actualQty: number;
+      }>,
+    ) => ({
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-rej",
+          code: "RCV-WH01-202612-0004",
+          warehouseId: "wh-1",
+          inboundDeliveryId: "del-4",
+          status: "IN_PROGRESS",
+          receivingLocationId: "loc-rcv",
+          quarantineLocationId: "loc-qrt",
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          inboundDelivery: { id: "del-4", purchaseOrderId: "po-1" },
+          items: [
+            {
+              id: "ri-rej",
+              purchaseOrderItemId: "poi-1",
+              productId: "prod-1",
+              expectedBaseQty: 10,
+              goodBaseQty,
+              quarantineBaseQty,
+            },
+          ],
+          grn: null,
+          discrepancies,
+        })),
+      },
+    });
+
+    // Rejected SHORTAGE while still recording 8 < 10 -> blocked
+    const txShortage = makeRejectedTx(8, 0, [
+      {
+        id: "disc-rej-1",
+        status: "REJECTED",
+        type: "SHORTAGE",
+        productId: "prod-1",
+        actualQty: 8,
+      },
+    ]);
+    await expect(
+      confirmGrn(
+        makeActor(),
+        "rcv-rej",
+        {},
+        META,
+        {
+          $transaction: vi.fn(async (fn: (tx: typeof txShortage) => Promise<unknown>) =>
+            fn(txShortage),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toThrow(AppError);
+
+    // Rejected DAMAGED while still recording quarantineBaseQty=2 -> blocked
+    const txDamaged = makeRejectedTx(8, 2, [
+      {
+        id: "disc-rej-2",
+        status: "REJECTED",
+        type: "DAMAGED",
+        productId: "prod-1",
+        actualQty: 2,
+      },
+    ]);
+    await expect(
+      confirmGrn(
+        makeActor(),
+        "rcv-rej",
+        {},
+        META,
+        {
+          $transaction: vi.fn(async (fn: (tx: typeof txDamaged) => Promise<unknown>) =>
+            fn(txDamaged),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toThrow(AppError);
   });
 });

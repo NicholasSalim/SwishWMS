@@ -38,6 +38,7 @@ export default async function ProtectedLayout({
   const canReadMasterData = hasPermission(actor, "master_data:read");
   const canReadEmployees = hasPermission(actor, "employee:read");
   const canReadAuditLogs = hasPermission(actor, "audit_log:read");
+  const canReadReports = hasPermission(actor, "report:read");
 
   return (
     <AppSidebarShell
@@ -49,6 +50,7 @@ export default async function ProtectedLayout({
       canReadInbound={canReadInbound}
       canReadOutbound={canReadOutbound}
       canReadInventory={canReadInventory}
+      canReadReports={canReadReports}
       canReadWarehouses={canReadWarehouses}
       canReadMasterData={canReadMasterData}
       canReadEmployees={canReadEmployees}

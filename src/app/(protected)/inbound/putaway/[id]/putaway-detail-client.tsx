@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { formatDateTimeId, formatNumberId } from "@/lib/format";
+import { parseStrictNonNegativeNumber } from "@/lib/numeric-input";
 import { isFractionalUom } from "@/lib/uom";
 import type { PutawayStatusValue } from "@/server/modules/inbound/putaway.schema";
 
@@ -59,7 +60,9 @@ export function PutawayDetailClient({
   const isActionable =
     canExecute && (task.status === "PENDING" || task.status === "IN_PROGRESS");
 
-  const remainingQty = Math.max(0, task.expectedQty - task.putawayQty);
+  const remainingQty = Number(
+    Math.max(0, task.expectedQty - task.putawayQty).toFixed(6),
+  );
   const [toLocationId, setToLocationId] = useState(
     task.toLocation?.id ?? task.storageLocations[0]?.id ?? "",
   );
@@ -68,6 +71,10 @@ export function PutawayDetailClient({
   const [productVerified, setProductVerified] = useState(false);
   const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setQty(String(remainingQty));
+  }, [remainingQty]);
 
   const storageLocationOptions = useMemo(
     () =>
@@ -82,6 +89,14 @@ export function PutawayDetailClient({
 
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
+    const parsedQty = parseStrictNonNegativeNumber(qty, {
+      allowDecimal: isFractionalUom(task.product.baseUom),
+    });
+    if (parsedQty === null || parsedQty <= 0 || parsedQty > remainingQty) {
+      setError(messages.inbound.putConfirmError);
+      return;
+    }
+
     const ok = await confirm({
       title: messages.inbound.putConfirmButton,
       description: messages.inbound.putConfirmPrompt.replace(
@@ -103,7 +118,7 @@ export function PutawayDetailClient({
           },
           body: JSON.stringify({
             toLocationId,
-            qty: Number(qty),
+            qty: parsedQty,
             notes: notes.trim() || null,
           }),
         });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Printer } from "lucide-react";
@@ -117,21 +117,57 @@ export function ReceivingDetailClient({
   const { submitting: confirming, run: runConfirmGrn } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
   const [showDiscForm, setShowDiscForm] = useState(false);
+  const firstItem = receiving.items[0];
   const [discProductId, setDiscProductId] = useState(
-    receiving.items[0]?.product.id ?? "",
+    firstItem?.product.id ?? "",
   );
   const [discType, setDiscType] = useState<DiscrepancyTypeValue>("SHORTAGE");
-  const [discExpected, setDiscExpected] = useState("0");
-  const [discActual, setDiscActual] = useState("0");
+  const [discExpected, setDiscExpected] = useState(
+    String(firstItem?.expectedBaseQty ?? 0),
+  );
+  const [discActual, setDiscActual] = useState(
+    String(
+      firstItem ? firstItem.goodBaseQty + firstItem.quarantineBaseQty : 0,
+    ),
+  );
   const [discDesc, setDiscDesc] = useState("");
   const { submitting: submittingDisc, run: runSubmitDisc } = useSubmitLock();
+
+  // Keep line drafts synchronized when server props refresh
+  useEffect(() => {
+    const map: Record<string, { good: string; quarantine: string }> = {};
+    for (const item of receiving.items) {
+      map[item.purchaseOrderItemId] = {
+        good: String(item.goodBaseQty),
+        quarantine: String(item.quarantineBaseQty),
+      };
+    }
+    setDrafts(map);
+  }, [receiving.items]);
+
+  // Keep discrepancy expected/actual synced with the selected receiving line
+  useEffect(() => {
+    const line = receiving.items.find((i) => i.product.id === discProductId);
+    if (!line) return;
+    if (discType !== "WRONG_ITEM") {
+      setDiscExpected(String(line.expectedBaseQty));
+    }
+    setDiscActual(
+      String(Number((line.goodBaseQty + line.quarantineBaseQty).toFixed(6))),
+    );
+  }, [discProductId, discType, receiving.items]);
 
   const openDiscrepanciesCount = receiving.discrepancies.filter(
     (d) => d.status === "OPEN",
   ).length;
 
   const approvedOveragesByProduct = new Map<string, number>();
+  const latestDecisionByProductType = new Map<string, DiscrepancyStatusValue>();
   for (const d of receiving.discrepancies) {
+    const key = `${d.product.id}:${d.type}`;
+    if (!latestDecisionByProductType.has(key)) {
+      latestDecisionByProductType.set(key, d.status);
+    }
     if (d.status === "APPROVED" && d.type === "EXCESS") {
       const prev = approvedOveragesByProduct.get(d.product.id) ?? 0;
       approvedOveragesByProduct.set(d.product.id, Math.max(prev, d.actualQty));
@@ -139,10 +175,40 @@ export function ReceivingDetailClient({
   }
 
   const unapprovedOverageCount = receiving.items.filter((item) => {
-    const receivedTotal = item.goodBaseQty + item.quarantineBaseQty;
+    const receivedTotal = Number(
+      (item.goodBaseQty + item.quarantineBaseQty).toFixed(6),
+    );
     if (receivedTotal <= item.expectedBaseQty) return false;
     const approvedMax = approvedOveragesByProduct.get(item.product.id);
     return approvedMax === undefined || receivedTotal > approvedMax;
+  }).length;
+
+  const rejectedConflictCount = receiving.items.filter((item) => {
+    const receivedTotal = Number(
+      (item.goodBaseQty + item.quarantineBaseQty).toFixed(6),
+    );
+    if (
+      latestDecisionByProductType.get(`${item.product.id}:SHORTAGE`) ===
+        "REJECTED" &&
+      receivedTotal < item.expectedBaseQty
+    ) {
+      return true;
+    }
+    if (
+      latestDecisionByProductType.get(`${item.product.id}:DAMAGED`) ===
+        "REJECTED" &&
+      item.quarantineBaseQty > 0
+    ) {
+      return true;
+    }
+    if (
+      latestDecisionByProductType.get(`${item.product.id}:WRONG_ITEM`) ===
+        "REJECTED" &&
+      receivedTotal > 0
+    ) {
+      return true;
+    }
+    return false;
   }).length;
 
   async function saveLine(purchaseOrderItemId: string) {
@@ -250,6 +316,36 @@ export function ReceivingDetailClient({
       return;
     }
 
+    if (discType === "SHORTAGE" && actualNum >= expectedNum) {
+      setError(messages.inbound.discInvalidShortage);
+      return;
+    }
+    if (discType === "EXCESS" && actualNum <= expectedNum) {
+      setError(messages.inbound.discInvalidExcess);
+      return;
+    }
+    if (discType === "DAMAGED" && actualNum > expectedNum) {
+      setError(messages.inbound.discInvalidDamaged);
+      return;
+    }
+    if (discType === "WRONG_ITEM" && actualNum <= 0) {
+      setError(messages.inbound.discInvalidWrongItem);
+      return;
+    }
+    if (discType === "SHORTAGE" || discType === "EXCESS") {
+      const opposite = discType === "SHORTAGE" ? "EXCESS" : "SHORTAGE";
+      const hasOpposite = receiving.discrepancies.some(
+        (d) =>
+          d.product.id === discProductId &&
+          d.type === opposite &&
+          (d.status === "OPEN" || d.status === "APPROVED"),
+      );
+      if (hasOpposite) {
+        setError(messages.inbound.discConflictOpposite);
+        return;
+      }
+    }
+
     await runSubmitDisc(async (idempotencyKey) => {
       setError(null);
       try {
@@ -275,6 +371,7 @@ export function ReceivingDetailClient({
         }
         setDiscDesc("");
         setShowDiscForm(false);
+        toast.success(messages.toasts.discrepancyReported);
         router.refresh();
         return true;
       } catch {
@@ -338,7 +435,8 @@ export function ReceivingDetailClient({
               disabled={
                 confirming ||
                 openDiscrepanciesCount > 0 ||
-                unapprovedOverageCount > 0
+                unapprovedOverageCount > 0 ||
+                rejectedConflictCount > 0
               }
               onClick={handleConfirmGrn}
             >
@@ -386,6 +484,15 @@ export function ReceivingDetailClient({
           {messages.inbound.rcvOverageApprovalWarning.replace(
             "{count}",
             String(unapprovedOverageCount),
+          )}
+        </Alert>
+      ) : null}
+
+      {receiving.status === "IN_PROGRESS" && rejectedConflictCount > 0 ? (
+        <Alert variant="error">
+          {messages.inbound.rcvRejectedDiscrepancyWarning.replace(
+            "{count}",
+            String(rejectedConflictCount),
           )}
         </Alert>
       ) : null}
@@ -479,6 +586,12 @@ export function ReceivingDetailClient({
                   step={discAllowDecimal ? "any" : "1"}
                   min="0"
                   required
+                  readOnly={discType !== "WRONG_ITEM"}
+                  className={
+                    discType !== "WRONG_ITEM"
+                      ? "bg-muted text-muted-foreground"
+                      : undefined
+                  }
                   value={discExpected}
                   onChange={(e) => setDiscExpected(e.target.value)}
                 />

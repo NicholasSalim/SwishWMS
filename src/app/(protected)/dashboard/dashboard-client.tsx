@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
+  BarChart3,
   Boxes,
   Building2,
   ClipboardList,
@@ -17,6 +18,24 @@ import {
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
+type PendingTaskKey =
+  | "pendingPutaways"
+  | "pendingPicks"
+  | "pendingCheckPack"
+  | "stagedShipments"
+  | "pendingAdjustments"
+  | "openDiscrepancies"
+  | "activeStockCounts"
+  | "pendingReturns";
+
+interface DashboardTaskItem {
+  key: string;
+  href: string;
+  count: number;
+  tone: "default" | "warning";
+}
 
 interface DashboardClientProps {
   fullName: string;
@@ -24,9 +43,11 @@ interface DashboardClientProps {
   roles: readonly string[];
   warehousesCount: number;
   permissionsCount: number;
+  pendingTasks: DashboardTaskItem[];
   canReadInbound: boolean;
   canReadOutbound: boolean;
   canReadInventory: boolean;
+  canReadReports: boolean;
   canReadWarehouses: boolean;
   canReadMasterData: boolean;
   canReadEmployees: boolean;
@@ -39,9 +60,11 @@ export function DashboardClient({
   roles,
   warehousesCount,
   permissionsCount,
+  pendingTasks,
   canReadInbound,
   canReadOutbound,
   canReadInventory,
+  canReadReports,
   canReadWarehouses,
   canReadMasterData,
   canReadEmployees,
@@ -76,6 +99,14 @@ export function DashboardClient({
       title: messages.nav.inventory,
       href: "/inventory",
       icon: Boxes,
+    });
+  }
+
+  if (canReadReports) {
+    quickLinks.push({
+      title: messages.nav.reports,
+      href: "/reports",
+      icon: BarChart3,
     });
   }
 
@@ -186,6 +217,53 @@ export function DashboardClient({
           </CardContent>
         </Card>
       </div>
+
+      {pendingTasks.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-xs font-medium tracking-wider uppercase text-muted-foreground">
+            {messages.dashboard.pendingTasksTitle}
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {pendingTasks.map((task) => {
+              const labelMap = messages.dashboard.pendingTaskLabels as Record<
+                PendingTaskKey,
+                string
+              >;
+              const label = labelMap[task.key as PendingTaskKey] ?? task.key;
+              return (
+                <Link key={task.key} href={task.href} className="group block">
+                  <Card
+                    className={cn(
+                      "transition-colors group-hover:bg-accent/60",
+                      task.tone === "warning" &&
+                        "border-amber-500/40 bg-amber-500/5",
+                    )}
+                  >
+                    <CardContent className="flex items-center justify-between p-4">
+                      <div className="min-w-0 space-y-1">
+                        <p className="truncate text-xs font-medium text-muted-foreground">
+                          {label}
+                        </p>
+                        <p
+                          className={cn(
+                            "text-2xl font-semibold tabular-nums",
+                            task.count > 0
+                              ? "text-amber-600 dark:text-amber-400"
+                              : "text-foreground",
+                          )}
+                        >
+                          {task.count}
+                        </p>
+                      </div>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
+                    </CardContent>
+                  </Card>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <section className="space-y-3">
         <h2 className="text-xs font-medium tracking-wider uppercase text-muted-foreground">
