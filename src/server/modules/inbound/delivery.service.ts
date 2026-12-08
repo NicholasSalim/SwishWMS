@@ -7,6 +7,7 @@ import {
 import { prisma as defaultPrisma } from "@/server/db/prisma";
 import type { RequestMeta } from "@/server/http/route";
 import { nextDocumentCode } from "@/server/modules/documents/sequence.service";
+import { decimalToNumber } from "@/server/modules/inventory/inventory.service";
 import { writeAuditLog } from "@/server/security/audit";
 import {
   assertAuthorized,
@@ -205,6 +206,7 @@ export async function createInboundDelivery(
     where: { id: input.purchaseOrderId },
     include: {
       warehouse: { select: { id: true, code: true, timezone: true } },
+      items: { select: { orderedBaseQty: true, receivedBaseQty: true } },
       deliveries: {
         where: { status: { in: ["SCHEDULED", "ARRIVED", "RECEIVING"] } },
         select: { id: true, code: true, status: true },
@@ -222,6 +224,19 @@ export async function createInboundDelivery(
   if (po.status !== "APPROVED" && po.status !== "PARTIALLY_RECEIVED") {
     throw validationError(
       "Kedatangan barang hanya dapat didaftarkan untuk Purchase Order berstatus APPROVED atau PARTIALLY_RECEIVED.",
+    );
+  }
+  if (
+    Array.isArray(po.items) &&
+    po.items.length > 0 &&
+    !po.items.some(
+      (item) =>
+        decimalToNumber(item.orderedBaseQty) >
+        decimalToNumber(item.receivedBaseQty),
+    )
+  ) {
+    throw validationError(
+      "Semua produk pada Purchase Order ini sudah diterima sepenuhnya.",
     );
   }
   if (po.deliveries && po.deliveries.length > 0) {

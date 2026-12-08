@@ -229,7 +229,7 @@ export async function getReceivingById(
         },
       },
       discrepancies: {
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         include: {
           product: { select: { id: true, sku: true, name: true, baseUom: true } },
           reportedBy: { select: { id: true, employeeCode: true, fullName: true } },
@@ -603,12 +603,14 @@ export async function confirmGrn(
         items: true,
         grn: true,
         discrepancies: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           select: {
             id: true,
             status: true,
             type: true,
             productId: true,
             actualQty: true,
+            createdAt: true,
           },
         },
       },
@@ -645,7 +647,12 @@ export async function confirmGrn(
     }
 
     const approvedOveragesByProduct = new Map<string, number>();
+    const latestDecisionByProductType = new Map<string, string>();
     for (const d of receiving.discrepancies) {
+      const key = `${d.productId}:${d.type}`;
+      if (!latestDecisionByProductType.has(key)) {
+        latestDecisionByProductType.set(key, d.status);
+      }
       if (d.status === "APPROVED" && d.type === "EXCESS") {
         const prev = approvedOveragesByProduct.get(d.productId) ?? 0;
         approvedOveragesByProduct.set(
@@ -673,6 +680,33 @@ export async function confirmGrn(
             `Jumlah diterima (${receivedTotal}) melebihi jumlah diharapkan (${expected}). Laporkan dan dapatkan persetujuan selisih EXCESS (kelebihan) terlebih dahulu sebelum konfirmasi GRN.`,
           );
         }
+      }
+      if (
+        latestDecisionByProductType.get(`${item.productId}:SHORTAGE`) ===
+          "REJECTED" &&
+        receivedTotal < expected
+      ) {
+        throw validationError(
+          "Laporan selisih SHORTAGE untuk produk ini ditolak oleh manajer. Hitung ulang dan lengkapi jumlah diterima sesuai harapan, atau ajukan laporan selisih baru yang disetujui sebelum konfirmasi GRN.",
+        );
+      }
+      if (
+        latestDecisionByProductType.get(`${item.productId}:DAMAGED`) ===
+          "REJECTED" &&
+        qrt > 0
+      ) {
+        throw validationError(
+          "Laporan selisih DAMAGED untuk produk ini ditolak oleh manajer. Koreksi jumlah karantina menjadi 0 atau ajukan laporan selisih baru yang disetujui sebelum konfirmasi GRN.",
+        );
+      }
+      if (
+        latestDecisionByProductType.get(`${item.productId}:WRONG_ITEM`) ===
+          "REJECTED" &&
+        receivedTotal > 0
+      ) {
+        throw validationError(
+          "Laporan selisih WRONG_ITEM untuk produk ini ditolak oleh manajer. Koreksi jumlah diterima menjadi 0 atau ajukan laporan selisih baru yang disetujui sebelum konfirmasi GRN.",
+        );
       }
       totalPostedUnits = roundQty(totalPostedUnits + receivedTotal);
     }
@@ -932,7 +966,22 @@ export async function createDiscrepancy(
 
   const receiving = await db.receiving.findUnique({
     where: { id: input.receivingId },
-    select: { id: true, code: true, warehouseId: true, status: true },
+    select: {
+      id: true,
+      code: true,
+      warehouseId: true,
+      status: true,
+      items: {
+        select: {
+          productId: true,
+          expectedBaseQty: true,
+        },
+      },
+      discrepancies: {
+        where: { status: { in: ["OPEN", "APPROVED"] } },
+        select: { productId: true, type: true, status: true },
+      },
+    },
   });
 
   if (!receiving) {
@@ -955,16 +1004,73 @@ export async function createDiscrepancy(
     throw validationError("Produk yang dilaporkan tidak ditemukan.");
   }
 
-  assertValidQtyForUom(
-    roundQty(input.expectedQty),
-    product.baseUom,
-    "Jumlah diharapkan",
+  const expectedQty = roundQty(input.expectedQty);
+  const actualQty = roundQty(input.actualQty);
+
+  assertValidQtyForUom(expectedQty, product.baseUom, "Jumlah diharapkan");
+  assertValidQtyForUom(actualQty, product.baseUom, "Jumlah aktual");
+
+  const hasDuplicateOpen = receiving.discrepancies?.some(
+    (d) =>
+      d.productId === input.productId &&
+      d.type === input.type &&
+      (d.status === undefined || d.status === "OPEN"),
   );
-  assertValidQtyForUom(
-    roundQty(input.actualQty),
-    product.baseUom,
-    "Jumlah aktual",
+  if (hasDuplicateOpen) {
+    throw validationError(
+      "Masih ada laporan selisih OPEN dengan tipe dan produk yang sama pada sesi penerimaan ini.",
+    );
+  }
+
+  if (input.type === "SHORTAGE" || input.type === "EXCESS") {
+    const oppositeType = input.type === "SHORTAGE" ? "EXCESS" : "SHORTAGE";
+    const hasContradictory = receiving.discrepancies?.some(
+      (d) => d.productId === input.productId && d.type === oppositeType,
+    );
+    if (hasContradictory) {
+      throw validationError(
+        "Produk yang sama tidak dapat memiliki laporan selisih SHORTAGE dan EXCESS secara bersamaan pada sesi penerimaan yang sama.",
+      );
+    }
+  }
+
+  const receivingItem = receiving.items?.find(
+    (i) => i.productId === input.productId,
   );
+  if (input.type !== "WRONG_ITEM") {
+    if (!receivingItem) {
+      throw validationError(
+        "Produk yang dilaporkan tidak termasuk dalam sesi penerimaan ini.",
+      );
+    }
+    const lineExpected = decimalToNumber(receivingItem.expectedBaseQty);
+    if (expectedQty !== lineExpected) {
+      throw validationError(
+        `Jumlah diharapkan (${expectedQty}) harus sesuai dengan jumlah diharapkan pada sesi penerimaan (${lineExpected}).`,
+      );
+    }
+  }
+
+  if (input.type === "SHORTAGE" && actualQty >= expectedQty) {
+    throw validationError(
+      "Untuk selisih SHORTAGE (kekurangan), jumlah aktual harus lebih kecil dari jumlah diharapkan.",
+    );
+  }
+  if (input.type === "EXCESS" && actualQty <= expectedQty) {
+    throw validationError(
+      "Untuk selisih EXCESS (kelebihan), jumlah aktual harus lebih besar dari jumlah diharapkan.",
+    );
+  }
+  if (input.type === "DAMAGED" && actualQty > expectedQty) {
+    throw validationError(
+      "Untuk selisih DAMAGED (rusak), jumlah aktual tidak boleh melebihi jumlah diharapkan. Laporkan sebagai EXCESS jika jumlah diterima melebihi pesanan.",
+    );
+  }
+  if (input.type === "WRONG_ITEM" && actualQty <= 0) {
+    throw validationError(
+      "Untuk selisih WRONG_ITEM (barang salah), jumlah aktual harus lebih besar dari nol.",
+    );
+  }
 
   const created = await db.$transaction(async (tx) => {
     const disc = await tx.discrepancy.create({
@@ -973,8 +1079,8 @@ export async function createDiscrepancy(
         receivingId: receiving.id,
         productId: input.productId,
         type: input.type,
-        expectedQty: roundQty(input.expectedQty),
-        actualQty: roundQty(input.actualQty),
+        expectedQty,
+        actualQty,
         status: "OPEN",
         description: input.description,
         reportedById: actor.userId,
@@ -993,8 +1099,8 @@ export async function createDiscrepancy(
           receivingCode: receiving.code,
           productId: input.productId,
           type: input.type,
-          expectedQty: input.expectedQty,
-          actualQty: input.actualQty,
+          expectedQty,
+          actualQty,
         },
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
@@ -1020,6 +1126,9 @@ export async function resolveDiscrepancy(
 
   const existing = await db.discrepancy.findUnique({
     where: { id },
+    include: {
+      receiving: { select: { status: true } },
+    },
   });
 
   if (!existing) {
@@ -1030,6 +1139,11 @@ export async function resolveDiscrepancy(
   }
   if (existing.status !== "OPEN") {
     throw validationError("Laporan selisih ini sudah diselesaikan sebelumnya.");
+  }
+  if (existing.receiving && existing.receiving.status !== "IN_PROGRESS") {
+    throw validationError(
+      "Laporan selisih hanya dapat diselesaikan selama sesi penerimaan berstatus IN_PROGRESS.",
+    );
   }
 
   assertSeparationOfDuties(

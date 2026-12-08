@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { randomUUID } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
@@ -8,6 +9,7 @@ import {
   unauthorizedError,
   validationError,
 } from "@/lib/errors";
+import { logger } from "@/server/logging/logger";
 import {
   buildSessionCookieOptions,
   SESSION_COOKIE_NAME,
@@ -21,10 +23,14 @@ export interface RequestMeta {
 }
 
 export function extractRequestMeta(request: Request): RequestMeta {
+  const netlifyIp = request.headers.get("x-nf-client-connection-ip");
   const forwarded = request.headers.get("x-forwarded-for");
   const realIp = request.headers.get("x-real-ip");
   const ipAddress =
-    forwarded?.split(",")[0]?.trim() || realIp?.trim() || "unknown";
+    netlifyIp?.trim() ||
+    forwarded?.split(",")[0]?.trim() ||
+    realIp?.trim() ||
+    "unknown";
   const userAgent = request.headers.get("user-agent");
   return { ipAddress, userAgent };
 }
@@ -101,8 +107,9 @@ export function assertSameOrigin(request: Request): void {
     return;
   }
 
-  const host =
+  const rawHost =
     request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const host = rawHost?.split(",")[0]?.trim();
   if (!host) {
     return;
   }
@@ -149,10 +156,22 @@ export async function parseJsonBody<T>(
 export async function handleApiRoute(
   handler: () => Promise<NextResponse>,
 ): Promise<NextResponse> {
+  const requestId = randomUUID();
   try {
-    return await handler();
+    const response = await handler();
+    response.headers.set("X-Request-Id", requestId);
+    return response;
   } catch (err) {
     const { status, body } = serializeError(err);
-    return NextResponse.json(body, { status });
+    if (status >= 500) {
+      logger.error("Unhandled API route error", {
+        requestId,
+        status,
+        error: err,
+      });
+    }
+    const response = NextResponse.json(body, { status });
+    response.headers.set("X-Request-Id", requestId);
+    return response;
   }
 }

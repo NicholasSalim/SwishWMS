@@ -47,6 +47,11 @@ async function resolvePoItemsWithBaseQty(
   db: PrismaClient | Prisma.TransactionClient,
 ) {
   const productIds = Array.from(new Set(items.map((i) => i.productId)));
+  if (productIds.length !== items.length) {
+    throw validationError(
+      "Produk yang sama tidak boleh muncul lebih dari satu kali pada satu Purchase Order.",
+    );
+  }
   const products = await db.product.findMany({
     where: { id: { in: productIds } },
     select: {

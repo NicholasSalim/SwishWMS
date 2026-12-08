@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
   Boxes,
   Building2,
   Check,
@@ -37,6 +38,7 @@ interface AppSidebarShellProps {
   canReadInbound: boolean;
   canReadOutbound: boolean;
   canReadInventory: boolean;
+  canReadReports: boolean;
   canReadWarehouses: boolean;
   canReadMasterData: boolean;
   canReadEmployees: boolean;
@@ -58,6 +60,7 @@ export function AppSidebarShell({
   canReadInbound,
   canReadOutbound,
   canReadInventory,
+  canReadReports,
   canReadWarehouses,
   canReadMasterData,
   canReadEmployees,
@@ -153,6 +156,12 @@ export function AppSidebarShell({
       visible: canReadInventory,
     },
     {
+      href: "/reports",
+      label: messages.nav.reports,
+      icon: BarChart3,
+      visible: canReadReports,
+    },
+    {
       href: "/warehouses",
       label: messages.nav.warehouses,
       icon: Warehouse,
@@ -230,7 +239,7 @@ export function AppSidebarShell({
       <aside
         aria-label="Sidebar"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 md:sticky md:top-0 md:h-dvh md:shrink-0",
+          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 md:sticky md:top-0 md:h-dvh md:shrink-0 print:hidden",
           sidebarWidthClass,
         )}
       >
@@ -569,7 +578,7 @@ export function AppSidebarShell({
       </aside>
 
       {/* Main Content */}
-      <main className="min-w-0 flex-1 pl-14 md:pl-0">
+      <main className="min-w-0 flex-1 pl-14 md:pl-0 print:pl-0">
         <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 md:px-8 md:py-8">
           {children}
         </div>

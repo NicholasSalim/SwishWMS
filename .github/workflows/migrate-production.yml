@@ -1,0 +1,55 @@
+name: Production Prisma Migration
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "MIGRATE" to confirm applying pending Prisma migrations to production'
+        required: true
+        type: string
+
+concurrency:
+  group: production-prisma-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Controlled Prisma Migrate Deploy (Production)
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.event.inputs.confirm == 'MIGRATE' && github.ref == 'refs/heads/main'
+
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate Prisma schema
+        run: pnpm prisma:validate
+
+      - name: Check migration status (before)
+        run: pnpm exec prisma migrate status || true
+
+      - name: Apply production migrations
+        run: pnpm prisma:migrate:deploy
+
+      - name: Verify migration status (after)
+        run: pnpm exec prisma migrate status

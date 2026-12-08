@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/server/http/route";
+import { getDashboardOperationalSummary } from "@/server/modules/reports/reports.service";
 import { hasPermission } from "@/server/security/rbac";
 import { DashboardClient } from "./dashboard-client";
 
@@ -13,6 +14,8 @@ export default async function DashboardPage() {
   }
 
   const { actor } = session;
+  const operationalSummary = await getDashboardOperationalSummary(actor);
+
   return (
     <DashboardClient
       fullName={actor.fullName}
@@ -20,6 +23,7 @@ export default async function DashboardPage() {
       roles={actor.roles}
       warehousesCount={actor.warehouseIds.size}
       permissionsCount={actor.permissions.size}
+      pendingTasks={operationalSummary.tasks}
       canReadInbound={
         hasPermission(actor, "po:read") ||
         hasPermission(actor, "inbound_delivery:manage") ||
@@ -43,6 +47,7 @@ export default async function DashboardPage() {
         hasPermission(actor, "transfer:execute") ||
         hasPermission(actor, "return:manage")
       }
+      canReadReports={hasPermission(actor, "report:read")}
       canReadWarehouses={hasPermission(actor, "warehouse:read")}
       canReadMasterData={hasPermission(actor, "master_data:read")}
       canReadEmployees={hasPermission(actor, "employee:read")}

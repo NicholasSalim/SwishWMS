@@ -10,9 +10,21 @@ test("root path redirects unauthenticated visitors to /login and health endpoint
 
   const health = await request.get("/api/health");
   expect(health.status()).toBe(200);
+  expect(health.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(health.headers()["x-frame-options"]).toBe("DENY");
+  expect(health.headers()["cache-control"]).toContain("no-store");
   const body = (await health.json()) as { status: string; service: string };
   expect(body.status).toBe("ok");
   expect(body.service).toBe("swish-wms");
+
+  const deepHealth = await request.get("/api/health?deep=true");
+  expect(deepHealth.status()).toBe(200);
+  const deepBody = (await deepHealth.json()) as {
+    status: string;
+    database: string;
+  };
+  expect(deepBody.status).toBe("ok");
+  expect(deepBody.database).toBe("ok");
 });
 
 test("auth pages render cleanly, toggle password visibility, and block token pages without valid tokens", async ({
@@ -78,6 +90,19 @@ test("protected pages redirect unauthenticated users to /login and protected API
   expect((await request.get("/api/v1/receivings")).status()).toBe(401);
   expect((await request.get("/api/v1/discrepancies")).status()).toBe(401);
   expect((await request.get("/api/v1/putaway-tasks")).status()).toBe(401);
+  expect((await request.get("/api/v1/sales-orders")).status()).toBe(401);
+  expect((await request.get("/api/v1/delivery-orders")).status()).toBe(401);
+  expect((await request.get("/api/v1/picking-tasks")).status()).toBe(401);
+  expect((await request.get("/api/v1/shipments")).status()).toBe(401);
+  expect((await request.get("/api/v1/adjustments")).status()).toBe(401);
+  expect((await request.get("/api/v1/stock-counts")).status()).toBe(401);
+  expect((await request.get("/api/v1/transfers")).status()).toBe(401);
+  expect((await request.get("/api/v1/returns")).status()).toBe(401);
+  expect((await request.get("/api/v1/reports/stock")).status()).toBe(401);
+  expect((await request.get("/api/v1/reports/movements")).status()).toBe(401);
+  expect((await request.get("/api/v1/reports/performance")).status()).toBe(401);
+  expect((await request.get("/api/v1/reports/exceptions")).status()).toBe(401);
+  expect((await request.get("/api/v1/reports/user-activity")).status()).toBe(401);
   expect(
     (
       await request.post("/api/v1/barcode/lookup", {
@@ -108,6 +133,45 @@ test("protected pages redirect unauthenticated users to /login and protected API
   await expect(page).toHaveURL(/\/login$/);
 
   await page.goto("/inventory/movements");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/outbound/sales-orders");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/outbound/delivery-orders");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/outbound/picking");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/outbound/shipments");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inventory/adjustments");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inventory/stock-counts");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inventory/transfers");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/inventory/returns");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/reports");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/reports/movements");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/reports/performance");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/reports/exceptions");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/reports/user-activity");
   await expect(page).toHaveURL(/\/login$/);
 
   await page.goto("/settings/account");
