@@ -59,6 +59,11 @@ async function lockReturnRow(tx: Prisma.TransactionClient, id: string) {
   }
 }
 
+const SUPPLIER_RETURN_ALLOWED_DISPOSITIONS = new Set<ReturnDispositionValue>([
+  "SUPPLIER_RETURN",
+  "DISPOSAL",
+]);
+
 function dispositionToStockStatus(
   disposition: ReturnDispositionValue,
 ): StockStatus | null {
@@ -468,45 +473,85 @@ export async function createReturn(
         }
       }
     } else {
-      // Unlinked customer return: still verify product was dispatched from this warehouse
-      const dispatchMovements = await db.inventoryMovement.findMany({
-        where: {
-          warehouseId: warehouse.id,
-          productId: { in: productIds },
-          movementType: "OUTBOUND_DISPATCH",
-        },
-        select: { productId: true, qtyDelta: true },
-      });
+      // Unlinked customer return: aggregate dispatched & returned quantities in DB (avoid unbounded findMany)
       const totalDispatchedMap = new Map<string, number>();
-      for (const m of dispatchMovements) {
-        totalDispatchedMap.set(
-          m.productId,
-          roundQty(
-            (totalDispatchedMap.get(m.productId) ?? 0) +
-              Math.abs(decimalToNumber(m.qtyDelta)),
-          ),
-        );
-      }
-      const existingRetItems = await db.returnOrderItem.findMany({
-        where: {
-          returnOrder: {
+      if (typeof db.inventoryMovement.groupBy === "function") {
+        const grouped = await db.inventoryMovement.groupBy({
+          by: ["productId"],
+          where: {
             warehouseId: warehouse.id,
-            type: "CUSTOMER_RETURN",
-            status: { not: "CANCELLED" },
+            productId: { in: productIds },
+            movementType: "OUTBOUND_DISPATCH",
           },
-          productId: { in: productIds },
-        },
-        select: { productId: true, returnedBaseQty: true },
-      });
+          _sum: { qtyDelta: true },
+        });
+        for (const g of grouped) {
+          totalDispatchedMap.set(
+            g.productId,
+            roundQty(Math.abs(decimalToNumber(g._sum.qtyDelta))),
+          );
+        }
+      } else {
+        const dispatchMovements = await db.inventoryMovement.findMany({
+          where: {
+            warehouseId: warehouse.id,
+            productId: { in: productIds },
+            movementType: "OUTBOUND_DISPATCH",
+          },
+          select: { productId: true, qtyDelta: true },
+        });
+        for (const m of dispatchMovements) {
+          totalDispatchedMap.set(
+            m.productId,
+            roundQty(
+              (totalDispatchedMap.get(m.productId) ?? 0) +
+                Math.abs(decimalToNumber(m.qtyDelta)),
+            ),
+          );
+        }
+      }
+
       const totalReturnedMap = new Map<string, number>();
-      for (const r of existingRetItems) {
-        totalReturnedMap.set(
-          r.productId,
-          roundQty(
-            (totalReturnedMap.get(r.productId) ?? 0) +
-              decimalToNumber(r.returnedBaseQty),
-          ),
-        );
+      if (typeof db.returnOrderItem.groupBy === "function") {
+        const groupedRet = await db.returnOrderItem.groupBy({
+          by: ["productId"],
+          where: {
+            returnOrder: {
+              warehouseId: warehouse.id,
+              type: "CUSTOMER_RETURN",
+              status: { not: "CANCELLED" },
+            },
+            productId: { in: productIds },
+          },
+          _sum: { returnedBaseQty: true },
+        });
+        for (const g of groupedRet) {
+          totalReturnedMap.set(
+            g.productId,
+            roundQty(decimalToNumber(g._sum.returnedBaseQty)),
+          );
+        }
+      } else {
+        const existingRetItems = await db.returnOrderItem.findMany({
+          where: {
+            returnOrder: {
+              warehouseId: warehouse.id,
+              type: "CUSTOMER_RETURN",
+              status: { not: "CANCELLED" },
+            },
+            productId: { in: productIds },
+          },
+          select: { productId: true, returnedBaseQty: true },
+        });
+        for (const r of existingRetItems) {
+          totalReturnedMap.set(
+            r.productId,
+            roundQty(
+              (totalReturnedMap.get(r.productId) ?? 0) +
+                decimalToNumber(r.returnedBaseQty),
+            ),
+          );
+        }
       }
       for (const [prodId, reqQty] of requestedByProduct.entries()) {
         const sku = productMap.get(prodId)?.sku ?? prodId;
@@ -559,6 +604,119 @@ export async function createReturn(
   }
 
   return db.$transaction(async (tx) => {
+    // Serialize concurrent return creations against the same shipment / sales order / warehouse
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      if (input.shipmentId) {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "shipments" WHERE "id" = ${input.shipmentId} FOR UPDATE
+        `;
+      } else if (input.salesOrderId) {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "sales_orders" WHERE "id" = ${input.salesOrderId} FOR UPDATE
+        `;
+      } else {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "warehouses" WHERE "id" = ${warehouse.id} FOR UPDATE
+        `;
+      }
+    }
+
+    // Re-verify returnable quantities / on-hand stock inside the lock to eliminate TOCTOU races
+    const reader = tx as unknown as PrismaClient;
+    if (input.type === "CUSTOMER_RETURN") {
+      if (linkedShipmentItems && reader.returnOrderItem?.findMany) {
+        const dispatchedMap = new Map<string, number>();
+        for (const it of linkedShipmentItems) {
+          dispatchedMap.set(
+            it.productId,
+            roundQty(
+              (dispatchedMap.get(it.productId) ?? 0) +
+                decimalToNumber(it.dispatchedBaseQty),
+            ),
+          );
+        }
+        const freshRetItems = await reader.returnOrderItem.findMany({
+          where: {
+            returnOrder: {
+              shipmentId: input.shipmentId!,
+              status: { not: "CANCELLED" },
+            },
+            productId: { in: productIds },
+          },
+          select: { productId: true, returnedBaseQty: true },
+        });
+        const alreadyMap = new Map<string, number>();
+        for (const r of freshRetItems) {
+          alreadyMap.set(
+            r.productId,
+            roundQty(
+              (alreadyMap.get(r.productId) ?? 0) +
+                decimalToNumber(r.returnedBaseQty),
+            ),
+          );
+        }
+        for (const [prodId, reqQty] of requestedByProduct.entries()) {
+          const sku = productMap.get(prodId)?.sku ?? prodId;
+          const maxRet = roundQty(
+            Math.max(
+              0,
+              (dispatchedMap.get(prodId) ?? 0) - (alreadyMap.get(prodId) ?? 0),
+            ),
+          );
+          if (reqQty > maxRet) {
+            throw validationError(
+              `Jumlah retur ${sku} (${reqQty}) melebihi sisa jumlah terkirim yang dapat diretur (${maxRet}).`,
+            );
+          }
+        }
+      } else if (linkedSalesOrderItems && reader.returnOrderItem?.findMany) {
+        const dispatchedMap = new Map<string, number>();
+        for (const it of linkedSalesOrderItems) {
+          dispatchedMap.set(
+            it.productId,
+            roundQty(
+              (dispatchedMap.get(it.productId) ?? 0) +
+                decimalToNumber(it.dispatchedBaseQty),
+            ),
+          );
+        }
+        const freshRetItems = await reader.returnOrderItem.findMany({
+          where: {
+            returnOrder: {
+              salesOrderId: input.salesOrderId!,
+              status: { not: "CANCELLED" },
+            },
+            productId: { in: productIds },
+          },
+          select: { productId: true, returnedBaseQty: true },
+        });
+        const alreadyMap = new Map<string, number>();
+        for (const r of freshRetItems) {
+          alreadyMap.set(
+            r.productId,
+            roundQty(
+              (alreadyMap.get(r.productId) ?? 0) +
+                decimalToNumber(r.returnedBaseQty),
+            ),
+          );
+        }
+        for (const [prodId, reqQty] of requestedByProduct.entries()) {
+          const sku = productMap.get(prodId)?.sku ?? prodId;
+          const maxRet = roundQty(
+            Math.max(
+              0,
+              (dispatchedMap.get(prodId) ?? 0) - (alreadyMap.get(prodId) ?? 0),
+            ),
+          );
+          if (reqQty > maxRet) {
+            throw validationError(
+              `Jumlah retur ${sku} (${reqQty}) melebihi sisa jumlah terkirim pada Sales Order (${maxRet}).`,
+            );
+          }
+        }
+      }
+    }
+
     const seq = await nextDocumentCode(
       {
         warehouseId: warehouse.id,
@@ -663,17 +821,36 @@ export async function inspectReturn(
       if (!itemMap.has(entry.itemId)) {
         throw validationError("Baris retur tidak ditemukan.");
       }
-      const needsLocation = dispositionToStockStatus(entry.disposition) !== null;
+      if (
+        ret.type === "SUPPLIER_RETURN" &&
+        !SUPPLIER_RETURN_ALLOWED_DISPOSITIONS.has(entry.disposition)
+      ) {
+        throw validationError(
+          "Retur ke pemasok hanya dapat menggunakan disposisi SUPPLIER_RETURN atau DISPOSAL.",
+        );
+      }
+      const needsLocation =
+        ret.type === "CUSTOMER_RETURN" &&
+        dispositionToStockStatus(entry.disposition) !== null;
       const locId = entry.targetLocationId ?? ret.receivingLocationId;
-      if (needsLocation && entry.targetLocationId && !validLocSet.has(entry.targetLocationId)) {
-        throw validationError("Lokasi tujuan disposisi tidak valid pada gudang ini.");
+      if (
+        entry.targetLocationId &&
+        !validLocSet.has(entry.targetLocationId)
+      ) {
+        throw validationError(
+          "Lokasi tujuan disposisi tidak valid pada gudang ini.",
+        );
       }
 
       await tx.returnOrderItem.update({
         where: { id: entry.itemId },
         data: {
           disposition: entry.disposition,
-          targetLocationId: needsLocation ? locId : null,
+          targetLocationId:
+            needsLocation ||
+            (ret.type === "SUPPLIER_RETURN" && entry.targetLocationId)
+              ? locId
+              : null,
           inspectionNote: entry.inspectionNote || null,
         },
       });
@@ -746,6 +923,76 @@ export async function completeReturn(
     }
 
     for (const item of ret.items) {
+      if (ret.type === "SUPPLIER_RETURN") {
+        // Outbound return to supplier: deduct unreserved stock from warehouse balances
+        if (!SUPPLIER_RETURN_ALLOWED_DISPOSITIONS.has(item.disposition!)) {
+          throw validationError(
+            "Retur ke pemasok tidak valid untuk disposisi restock.",
+          );
+        }
+
+        let remainingToDeduct = roundQty(decimalToNumber(item.returnedBaseQty));
+        const candidateBalances = await tx.inventoryBalance.findMany({
+          where: {
+            warehouseId: ret.warehouseId,
+            productId: item.productId,
+            ...(item.targetLocationId
+              ? { locationId: item.targetLocationId }
+              : {}),
+            qtyOnHand: { gt: 0 },
+          },
+          orderBy: [{ id: "asc" }],
+          select: {
+            id: true,
+            locationId: true,
+            status: true,
+            qtyOnHand: true,
+            qtyReserved: true,
+          },
+        });
+
+        let seqIdx = 0;
+        for (const bal of candidateBalances) {
+          if (remainingToDeduct <= 0) break;
+          const freeQty = roundQty(
+            Math.max(
+              0,
+              decimalToNumber(bal.qtyOnHand) - decimalToNumber(bal.qtyReserved),
+            ),
+          );
+          if (freeQty <= 0) continue;
+
+          const deductQty = roundQty(Math.min(remainingToDeduct, freeQty));
+          seqIdx += 1;
+          await postInventoryMovement(
+            {
+              warehouseId: ret.warehouseId,
+              locationId: bal.locationId,
+              productId: item.productId,
+              movementType: "ADJUSTMENT_OUT",
+              status: bal.status,
+              qtyDelta: -deductQty,
+              referenceType: "RETURN_ORDER",
+              referenceId: ret.id,
+              referenceCode: ret.code,
+              idempotencyKey: `ret-out:${ret.id}:${item.id}:${seqIdx}`,
+              reason: `Retur ke pemasok ${ret.code} (${item.disposition})`,
+              actorId: actor.userId,
+            },
+            tx,
+          );
+          remainingToDeduct = roundQty(remainingToDeduct - deductQty);
+        }
+
+        if (remainingToDeduct > 0) {
+          throw validationError(
+            `Stok bebas tidak mencukupi untuk menyelesaikan retur ke pemasok ${ret.code} (kurang ${remainingToDeduct}).`,
+          );
+        }
+        continue;
+      }
+
+      // CUSTOMER_RETURN: credit stock for RESTOCK_AVAILABLE, QUARANTINE, or DAMAGED
       const targetStatus = dispositionToStockStatus(item.disposition!);
       if (!targetStatus) continue;
 

@@ -53,13 +53,31 @@ export function BarcodeScannerInput({
   onScanMatchRef.current = onScanMatch;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const zxingControlsRef = useRef<{ stop: () => void } | null>(null);
 
   const stopCamera = useCallback(() => {
+    if (zxingControlsRef.current) {
+      try {
+        zxingControlsRef.current.stop();
+      } catch {
+        // Ignore stop errors if already released
+      }
+      zxingControlsRef.current = null;
+    }
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) {
         track.stop();
       }
       streamRef.current = null;
+    }
+    if (videoRef.current?.srcObject) {
+      const media = videoRef.current.srcObject;
+      if (media instanceof MediaStream) {
+        for (const track of media.getTracks()) {
+          track.stop();
+        }
+      }
+      videoRef.current.srcObject = null;
     }
     setCameraOpen(false);
   }, []);
@@ -150,15 +168,7 @@ export function BarcodeScannerInput({
     let frameId = 0;
 
     async function startCamera() {
-      const DetectorCtor = (
-        window as unknown as {
-          BarcodeDetector?: new (opts: {
-            formats: string[];
-          }) => BarcodeDetectorLike;
-        }
-      ).BarcodeDetector;
-
-      if (!DetectorCtor || !navigator.mediaDevices?.getUserMedia) {
+      if (!navigator.mediaDevices?.getUserMedia) {
         setFeedback({
           variant: "error",
           text: messages.inbound.scanCameraUnsupported,
@@ -167,47 +177,101 @@ export function BarcodeScannerInput({
         return;
       }
 
+      const DetectorCtor = (
+        window as unknown as {
+          BarcodeDetector?: new (opts: {
+            formats: string[];
+          }) => BarcodeDetectorLike;
+        }
+      ).BarcodeDetector;
+
+      const constraints: MediaStreamConstraints = {
+        video: { facingMode: { ideal: "environment" } },
+      };
+
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-        });
-        if (cancelled) {
-          for (const t of stream.getTracks()) t.stop();
+        if (DetectorCtor) {
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (cancelled) {
+            for (const t of stream.getTracks()) t.stop();
+            return;
+          }
+          streamRef.current = stream;
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+            await videoRef.current.play();
+          }
+
+          const detector = new DetectorCtor({
+            formats: ["ean_13", "ean_8", "upc_a", "code_128", "qr_code"],
+          });
+
+          const tick = async () => {
+            if (cancelled || !videoRef.current) return;
+            try {
+              const barcodes = await detector.detect(videoRef.current);
+              const first = barcodes[0]?.rawValue;
+              if (first) {
+                stopCamera();
+                void submitCode(first);
+                return;
+              }
+            } catch {
+              // Ignore transient frame decode errors
+            }
+            frameId = window.requestAnimationFrame(() => void tick());
+          };
+
+          frameId = window.requestAnimationFrame(() => void tick());
           return;
         }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
 
-        const detector = new DetectorCtor({
-          formats: ["ean_13", "ean_8", "upc_a", "code_128", "qr_code"],
-        });
+        // Cross-browser fallback via ZXing (Windows Chrome/Edge, Firefox, Safari)
+        const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] =
+          await Promise.all([
+            import("@zxing/browser"),
+            import("@zxing/library"),
+          ]);
 
-        const tick = async () => {
-          if (cancelled || !videoRef.current) return;
-          try {
-            const barcodes = await detector.detect(videoRef.current);
-            const first = barcodes[0]?.rawValue;
-            if (first) {
+        if (cancelled || !videoRef.current) return;
+
+        const hints = new Map();
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+          BarcodeFormat.CODE_128,
+          BarcodeFormat.EAN_13,
+          BarcodeFormat.EAN_8,
+          BarcodeFormat.UPC_A,
+          BarcodeFormat.QR_CODE,
+        ]);
+        hints.set(DecodeHintType.TRY_HARDER, true);
+
+        const reader = new BrowserMultiFormatReader(hints);
+        const controls = await reader.decodeFromConstraints(
+          constraints,
+          videoRef.current,
+          (result) => {
+            if (cancelled || !result) return;
+            const decoded = result.getText();
+            if (decoded) {
               stopCamera();
-              void submitCode(first);
-              return;
+              void submitCode(decoded);
             }
-          } catch {
-            // Ignore transient frame decode errors
-          }
-          frameId = window.requestAnimationFrame(() => void tick());
-        };
+          },
+        );
 
-        frameId = window.requestAnimationFrame(() => void tick());
+        if (cancelled) {
+          controls.stop();
+          return;
+        }
+        zxingControlsRef.current = controls;
       } catch {
-        setFeedback({
-          variant: "error",
-          text: messages.inbound.scanCameraUnsupported,
-        });
-        stopCamera();
+        if (!cancelled) {
+          setFeedback({
+            variant: "error",
+            text: messages.inbound.scanCameraUnsupported,
+          });
+          stopCamera();
+        }
       }
     }
 

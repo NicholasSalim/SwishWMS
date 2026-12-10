@@ -435,6 +435,7 @@ describe("Phase 5 inventory control services", () => {
         findUnique: vi.fn(async () => ({
           id: "ret-1",
           code: "RET-WH01-202612-0001",
+          type: "CUSTOMER_RETURN",
           warehouseId: "wh-1",
           receivingLocationId: "loc-rcv",
           status: "REGISTERED",
@@ -481,6 +482,7 @@ describe("Phase 5 inventory control services", () => {
         findUnique: vi.fn(async () => ({
           id: "ret-1",
           code: "RET-WH01-202612-0001",
+          type: "CUSTOMER_RETURN",
           warehouseId: "wh-1",
           receivingLocationId: "loc-rcv",
           status: "INSPECTED",
@@ -552,6 +554,135 @@ describe("Phase 5 inventory control services", () => {
     // Only RESTOCK_AVAILABLE is posted into warehouse stock; DISPOSAL is not
     expect(movements).toEqual([
       { movementType: "RETURN_RECEIPT", status: "AVAILABLE", qtyDelta: 3 },
+    ]);
+  });
+
+  it("blocks restock dispositions on SUPPLIER_RETURN and deducts stock on completion", async () => {
+    const inspectTx = {
+      returnOrder: {
+        findUnique: vi.fn(async () => ({
+          id: "ret-sup-1",
+          code: "RET-WH01-202612-0002",
+          type: "SUPPLIER_RETURN",
+          warehouseId: "wh-1",
+          receivingLocationId: "loc-rcv",
+          status: "REGISTERED",
+          items: [{ id: "ri-sup-1" }],
+        })),
+      },
+      location: { findMany: vi.fn(async () => []) },
+      returnOrderItem: { update: vi.fn(async () => ({})) },
+      auditLog: { create: vi.fn(async () => ({})) },
+    };
+
+    await expect(
+      inspectReturn(
+        makeActor(),
+        "ret-sup-1",
+        {
+          items: [{ itemId: "ri-sup-1", disposition: "RESTOCK_AVAILABLE" }],
+        },
+        META,
+        {
+          $transaction: vi.fn(
+            async (fn: (tx: typeof inspectTx) => Promise<unknown>) =>
+              fn(inspectTx),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toThrow(/SUPPLIER_RETURN atau DISPOSAL/i);
+
+    const movements: Array<{
+      movementType: string;
+      status: string;
+      qtyDelta: number;
+    }> = [];
+    const completeTx = {
+      returnOrder: {
+        findUnique: vi.fn(async () => ({
+          id: "ret-sup-1",
+          code: "RET-WH01-202612-0002",
+          type: "SUPPLIER_RETURN",
+          warehouseId: "wh-1",
+          receivingLocationId: "loc-rcv",
+          status: "INSPECTED",
+          items: [
+            {
+              id: "ri-sup-1",
+              productId: "prod-1",
+              returnedBaseQty: 4,
+              disposition: "SUPPLIER_RETURN",
+              targetLocationId: null,
+            },
+          ],
+        })),
+        update: vi.fn(async () => ({
+          id: "ret-sup-1",
+          code: "RET-WH01-202612-0002",
+          status: "COMPLETED",
+          completedAt: new Date(),
+        })),
+      },
+      location: {
+        findUnique: vi.fn(async () => ({ id: "loc-stg-1", warehouseId: "wh-1" })),
+      },
+      inventoryBalance: {
+        findMany: vi.fn(async () => [
+          {
+            id: "b1",
+            locationId: "loc-stg-1",
+            status: "AVAILABLE",
+            qtyOnHand: 10,
+            qtyReserved: 2,
+          },
+        ]),
+        upsert: vi.fn(async () => ({ id: "b1" })),
+        findUnique: vi.fn(async () => ({
+          id: "b1",
+          qtyOnHand: 10,
+          qtyReserved: 2,
+        })),
+        update: vi.fn(async () => ({
+          id: "b1",
+          qtyOnHand: 6,
+          qtyReserved: 2,
+        })),
+      },
+      inventoryMovement: {
+        findUnique: vi.fn(async () => null),
+        create: vi.fn(
+          async ({
+            data,
+          }: {
+            data: { movementType: string; status: string; qtyDelta: number };
+          }) => {
+            movements.push({
+              movementType: data.movementType,
+              status: data.status,
+              qtyDelta: data.qtyDelta,
+            });
+            return { id: "m-sup-out", ...data };
+          },
+        ),
+      },
+      auditLog: { create: vi.fn(async () => ({})) },
+    };
+
+    const completed = await completeReturn(
+      makeActor(),
+      "ret-sup-1",
+      META,
+      {
+        $transaction: vi.fn(
+          async (fn: (tx: typeof completeTx) => Promise<unknown>) =>
+            fn(completeTx),
+        ),
+      } as unknown as PrismaClient,
+    );
+
+    expect(completed.status).toBe("COMPLETED");
+    expect(movements).toEqual([
+      { movementType: "ADJUSTMENT_OUT", status: "AVAILABLE", qtyDelta: -4 },
     ]);
   });
 

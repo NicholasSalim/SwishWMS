@@ -531,6 +531,27 @@ export async function recordReceivingItem(
   );
 
   const updated = await db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "receivings" WHERE "id" = ${receivingId} FOR UPDATE
+      `;
+    }
+    if (
+      "receiving" in tx &&
+      tx.receiving &&
+      typeof tx.receiving.findUnique === "function"
+    ) {
+      const freshReceiving = await tx.receiving.findUnique({
+        where: { id: receivingId },
+        select: { status: true },
+      });
+      if (!freshReceiving || freshReceiving.status !== "IN_PROGRESS") {
+        throw validationError(
+          "Jumlah penerimaan hanya dapat diubah saat sesi berstatus IN_PROGRESS.",
+        );
+      }
+    }
+
     const row = await tx.receivingItem.update({
       where: { id: item.id },
       data: {

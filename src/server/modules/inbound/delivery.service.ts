@@ -250,6 +250,44 @@ export async function createInboundDelivery(
     input.status === "ARRIVED" ? (input.arrivedAt ?? new Date()) : null;
 
   const created = await db.$transaction(async (tx) => {
+    // Lock parent PO row to prevent concurrent duplicate active deliveries (TOCTOU)
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "purchase_orders" WHERE "id" = ${po.id} FOR UPDATE
+      `;
+    }
+    if (
+      "purchaseOrder" in tx &&
+      tx.purchaseOrder &&
+      typeof tx.purchaseOrder.findUnique === "function"
+    ) {
+      const freshPo = await tx.purchaseOrder.findUnique({
+        where: { id: po.id },
+        select: {
+          status: true,
+          deliveries: {
+            where: { status: { in: ["SCHEDULED", "ARRIVED", "RECEIVING"] } },
+            select: { id: true, code: true },
+            take: 1,
+          },
+        },
+      });
+      if (
+        !freshPo ||
+        (freshPo.status !== "APPROVED" &&
+          freshPo.status !== "PARTIALLY_RECEIVED")
+      ) {
+        throw validationError(
+          "Kedatangan barang hanya dapat didaftarkan untuk Purchase Order berstatus APPROVED atau PARTIALLY_RECEIVED.",
+        );
+      }
+      if (freshPo.deliveries.length > 0) {
+        throw validationError(
+          `Purchase Order ini sudah memiliki kedatangan aktif (${freshPo.deliveries[0]!.code}). Selesaikan atau batalkan kedatangan tersebut sebelum mendaftarkan pengiriman berikutnya.`,
+        );
+      }
+    }
+
     const seq = await nextDocumentCode(
       {
         warehouseId: po.warehouse.id,

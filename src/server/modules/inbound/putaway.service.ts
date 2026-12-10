@@ -179,6 +179,7 @@ export async function getPutawayTaskById(
       isActive: true,
     },
     orderBy: { code: "asc" },
+    take: 500,
     select: { id: true, code: true, name: true, level: true },
   });
 

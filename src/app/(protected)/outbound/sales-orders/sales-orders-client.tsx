@@ -91,52 +91,61 @@ export function SalesOrdersClient({
   messagesRef.current = messages;
   const requestSeqRef = useRef(0);
 
-  const loadSalesOrders = useCallback(async () => {
-    const seq = ++requestSeqRef.current;
-    setLoading(true);
-    setError(null);
+  const loadSalesOrders = useCallback(
+    async (signal?: AbortSignal) => {
+      const seq = ++requestSeqRef.current;
+      setLoading(true);
+      setError(null);
 
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        pageSize: String(PAGE_SIZE),
-      });
-      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-      if (warehouseFilter) params.set("warehouseId", warehouseFilter);
-      if (statusFilter) params.set("status", statusFilter);
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          pageSize: String(PAGE_SIZE),
+        });
+        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+        if (warehouseFilter) params.set("warehouseId", warehouseFilter);
+        if (statusFilter) params.set("status", statusFilter);
 
-      const res = await fetch(`/api/v1/sales-orders?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (seq !== requestSeqRef.current) return;
+        const res = await fetch(`/api/v1/sales-orders?${params.toString()}`, {
+          cache: "no-store",
+          signal,
+        });
+        const data = await res.json();
+        if (signal?.aborted || seq !== requestSeqRef.current) return;
 
-      if (!res.ok) {
-        setError(data?.error?.message ?? messagesRef.current.outbound.soLoadError);
-        return;
+        if (!res.ok) {
+          setError(
+            data?.error?.message ?? messagesRef.current.outbound.soLoadError,
+          );
+          return;
+        }
+
+        setRows(data.salesOrders ?? []);
+        setPagination(
+          data.pagination ?? {
+            page,
+            pageSize: PAGE_SIZE,
+            total: 0,
+            totalPages: 1,
+          },
+        );
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (seq !== requestSeqRef.current) return;
+        setError(messagesRef.current.common.networkError);
+      } finally {
+        if (!signal?.aborted && seq === requestSeqRef.current) {
+          setLoading(false);
+        }
       }
-
-      setRows(data.salesOrders ?? []);
-      setPagination(
-        data.pagination ?? {
-          page,
-          pageSize: PAGE_SIZE,
-          total: 0,
-          totalPages: 1,
-        },
-      );
-    } catch {
-      if (seq !== requestSeqRef.current) return;
-      setError(messagesRef.current.common.networkError);
-    } finally {
-      if (seq === requestSeqRef.current) {
-        setLoading(false);
-      }
-    }
-  }, [page, debouncedSearch, warehouseFilter, statusFilter]);
+    },
+    [page, debouncedSearch, warehouseFilter, statusFilter],
+  );
 
   useEffect(() => {
-    void loadSalesOrders();
+    const controller = new AbortController();
+    void loadSalesOrders(controller.signal);
+    return () => controller.abort();
   }, [loadSalesOrders]);
 
   useEffect(() => {
