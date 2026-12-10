@@ -11,21 +11,19 @@ const optionalText = (max: number) =>
     .trim()
     .max(max)
     .nullable()
-    .optional()
-    .transform((v) => (v === undefined ? undefined : v && v.length > 0 ? v : null));
+    .transform((v) => (v && v.length > 0 ? v : null))
+    .optional();
 
 const optionalEmail = z
   .string()
   .trim()
   .max(254)
   .nullable()
-  .optional()
-  .transform((v) =>
-    v === undefined ? undefined : v && v.length > 0 ? v.toLowerCase() : null,
-  )
-  .refine((v) => v === undefined || v === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
+  .transform((v) => (v && v.length > 0 ? v.toLowerCase() : null))
+  .refine((v) => v === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
     message: "Format email tidak valid.",
-  });
+  })
+  .optional();
 
 export const createPartnerSchema = z.object({
   code: z
