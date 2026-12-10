@@ -67,8 +67,8 @@ export const updateWarehouseSchema = z.object({
     .trim()
     .max(300, "Alamat maksimal 300 karakter.")
     .nullable()
-    .optional()
-    .transform((v) => (v === undefined ? undefined : v && v.length > 0 ? v : null)),
+    .transform((v) => (v && v.length > 0 ? v : null))
+    .optional(),
   timezone: z.string().trim().min(2).max(64).optional(),
 });
 
@@ -124,8 +124,8 @@ export const updateLocationSchema = z.object({
     .trim()
     .max(64)
     .nullable()
-    .optional()
-    .transform((v) => (v === undefined ? undefined : v && v.length > 0 ? v : null)),
+    .transform((v) => (v && v.length > 0 ? v : null))
+    .optional(),
 });
 
 export const listLocationsQuerySchema = z.object({
