@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  assertSameOrigin,
   clearSessionCookie,
   extractRequestMeta,
   handleApiRoute,
@@ -10,6 +11,7 @@ import { resetPasswordWithToken } from "@/server/modules/auth/auth.service";
 
 export async function POST(request: Request) {
   return handleApiRoute(async () => {
+    assertSameOrigin(request);
     const input = await parseJsonBody(request, resetPasswordSchema);
     const meta = extractRequestMeta(request);
     const result = await resetPasswordWithToken(input, meta);

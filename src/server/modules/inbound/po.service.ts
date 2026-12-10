@@ -402,6 +402,27 @@ export async function updatePurchaseOrder(
     : null;
 
   const updated = await db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "purchase_orders" WHERE "id" = ${id} FOR UPDATE
+      `;
+    }
+    if (
+      "purchaseOrder" in tx &&
+      tx.purchaseOrder &&
+      typeof tx.purchaseOrder.findUnique === "function"
+    ) {
+      const fresh = await tx.purchaseOrder.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (!fresh || fresh.status !== "DRAFT") {
+        throw validationError(
+          "Hanya Purchase Order berstatus DRAFT yang dapat diubah.",
+        );
+      }
+    }
+
     if (resolvedItems) {
       await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } });
     }
@@ -484,6 +505,27 @@ export async function approvePurchaseOrder(
   }
 
   const approved = await db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "purchase_orders" WHERE "id" = ${id} FOR UPDATE
+      `;
+    }
+    if (
+      "purchaseOrder" in tx &&
+      tx.purchaseOrder &&
+      typeof tx.purchaseOrder.findUnique === "function"
+    ) {
+      const fresh = await tx.purchaseOrder.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (!fresh || fresh.status !== "DRAFT") {
+        throw validationError(
+          "Hanya Purchase Order berstatus DRAFT yang dapat disetujui.",
+        );
+      }
+    }
+
     const po = await tx.purchaseOrder.update({
       where: { id },
       data: {
@@ -563,6 +605,47 @@ export async function cancelPurchaseOrder(
   }
 
   const cancelled = await db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "purchase_orders" WHERE "id" = ${id} FOR UPDATE
+      `;
+    }
+    if (
+      "purchaseOrder" in tx &&
+      tx.purchaseOrder &&
+      typeof tx.purchaseOrder.findUnique === "function"
+    ) {
+      const fresh = await tx.purchaseOrder.findUnique({
+        where: { id },
+        select: {
+          status: true,
+          deliveries: {
+            where: { status: { not: "CANCELLED" } },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      });
+      if (
+        !fresh ||
+        (fresh.status !== "DRAFT" && fresh.status !== "APPROVED")
+      ) {
+        throw validationError(
+          "Purchase Order yang sudah diterima sebagian/penuh atau dibatalkan tidak dapat dibatalkan.",
+        );
+      }
+      if (fresh.status === "APPROVED" && !hasPermission(actor, "po:approve")) {
+        throw forbiddenError(
+          "Hanya pengguna dengan izin persetujuan PO yang dapat membatalkan PO berstatus APPROVED.",
+        );
+      }
+      if (fresh.deliveries.length > 0) {
+        throw validationError(
+          "Purchase Order tidak dapat dibatalkan karena sudah memiliki kedatangan barang aktif.",
+        );
+      }
+    }
+
     const po = await tx.purchaseOrder.update({
       where: { id },
       data: {

@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Printer, Sparkles, Trash2 } from "lucide-react";
-import { BarcodeSvg } from "@/components/barcode/barcode-svg";
+import {
+  BarcodeSvg,
+  createCode128SvgElement,
+} from "@/components/barcode/barcode-svg";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -85,32 +88,41 @@ export function ProductDetailClient({
   const { submitting: generatingBarcode, run: runGenerateBarcode } =
     useSubmitLock();
 
-  const loadProduct = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/products/${productId}`);
-      const json = (await res.json()) as {
-        product?: ProductDetail;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.product) {
-        setError(
-          json.error?.message ?? messagesRef.current.products.loadError,
-        );
-        return;
+  const loadProduct = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/v1/products/${productId}`, { signal });
+        const json = (await res.json()) as {
+          product?: ProductDetail;
+          error?: { message?: string };
+        };
+        if (signal?.aborted) return;
+        if (!res.ok || !json.product) {
+          setError(
+            json.error?.message ?? messagesRef.current.products.loadError,
+          );
+          return;
+        }
+        setProduct(json.product);
+        setBarcodeUom(json.product.baseUom);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(messagesRef.current.common.networkError);
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-      setProduct(json.product);
-      setBarcodeUom(json.product.baseUom);
-    } catch {
-      setError(messagesRef.current.common.networkError);
-    } finally {
-      setLoading(false);
-    }
-  }, [productId]);
+    },
+    [productId],
+  );
 
   useEffect(() => {
-    void loadProduct();
+    const controller = new AbortController();
+    void loadProduct(controller.signal);
+    return () => controller.abort();
   }, [loadProduct]);
 
   async function handleAddUom(event: React.FormEvent<HTMLFormElement>) {
@@ -326,10 +338,7 @@ export function ProductDetailClient({
     nameEl.textContent = product.name;
     container.appendChild(nameEl);
 
-    const svgEl = document.querySelector(`[data-barcode-id="${bc.id}"] svg`);
-    if (svgEl) {
-      container.appendChild(doc.importNode(svgEl, true));
-    }
+    container.appendChild(createCode128SvgElement(doc, bc.code, 54));
 
     const codeEl = doc.createElement("div");
     codeEl.className = "code";

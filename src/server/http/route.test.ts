@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { rateLimitedError } from "@/lib/errors";
 import {
   assertSameOrigin,
   extractRequestMeta,
   handleApiRoute,
+  parseJsonBody,
   parseRouteId,
 } from "./route";
 
@@ -24,6 +27,43 @@ describe("http/route security & error handling", () => {
       },
     });
     expect(() => assertSameOrigin(crossOriginReq)).toThrow();
+
+    const crossSiteFetchReq = new Request("https://wms.example.com/api/v1/test", {
+      headers: {
+        "sec-fetch-site": "cross-site",
+        host: "wms.example.com",
+      },
+    });
+    expect(() => assertSameOrigin(crossSiteFetchReq)).toThrow();
+
+    const crossRefererReq = new Request("https://wms.example.com/api/v1/test", {
+      headers: {
+        referer: "https://evil.example.net/phish",
+        host: "wms.example.com",
+      },
+    });
+    expect(() => assertSameOrigin(crossRefererReq)).toThrow();
+  });
+
+  it("rejects oversized JSON payloads with 413", async () => {
+    const schema = z.object({ data: z.string() });
+    const req = new Request("https://wms.example.com/api/v1/test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: "x".repeat(200) }),
+    });
+    await expect(parseJsonBody(req, schema, 64)).rejects.toMatchObject({
+      statusCode: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
+  });
+
+  it("sets Retry-After header on 429 rate-limited responses", async () => {
+    const res = await handleApiRoute(async () => {
+      throw rateLimitedError("Too many requests", 42);
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("42");
   });
 
   it("rejects malformed or traversal route IDs", () => {

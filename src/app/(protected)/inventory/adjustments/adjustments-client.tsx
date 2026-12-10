@@ -64,42 +64,57 @@ export function AdjustmentsClient({
   messagesRef.current = messages;
   const reqSeqRef = useRef(0);
 
-  const loadData = useCallback(async () => {
-    const seq = ++reqSeqRef.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        pageSize: String(PAGE_SIZE),
-      });
-      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-      if (warehouseFilter) params.set("warehouseId", warehouseFilter);
-      if (statusFilter) params.set("status", statusFilter);
+  const loadData = useCallback(
+    async (signal?: AbortSignal) => {
+      const seq = ++reqSeqRef.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          pageSize: String(PAGE_SIZE),
+        });
+        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+        if (warehouseFilter) params.set("warehouseId", warehouseFilter);
+        if (statusFilter) params.set("status", statusFilter);
 
-      const res = await fetch(`/api/v1/adjustments?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (seq !== reqSeqRef.current) return;
-      if (!res.ok) {
-        setError(data?.error?.message ?? messagesRef.current.inventoryControl.adjLoadError);
-        return;
+        const res = await fetch(`/api/v1/adjustments?${params.toString()}`, {
+          cache: "no-store",
+          signal,
+        });
+        const data = await res.json();
+        if (signal?.aborted || seq !== reqSeqRef.current) return;
+        if (!res.ok) {
+          setError(
+            data?.error?.message ??
+              messagesRef.current.inventoryControl.adjLoadError,
+          );
+          return;
+        }
+        setRows(data.adjustments ?? []);
+        setPagination(
+          data.pagination ?? {
+            page,
+            pageSize: PAGE_SIZE,
+            total: 0,
+            totalPages: 1,
+          },
+        );
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (seq !== reqSeqRef.current) return;
+        setError(messagesRef.current.common.networkError);
+      } finally {
+        if (!signal?.aborted && seq === reqSeqRef.current) setLoading(false);
       }
-      setRows(data.adjustments ?? []);
-      setPagination(
-        data.pagination ?? { page, pageSize: PAGE_SIZE, total: 0, totalPages: 1 },
-      );
-    } catch {
-      if (seq !== reqSeqRef.current) return;
-      setError(messagesRef.current.common.networkError);
-    } finally {
-      if (seq === reqSeqRef.current) setLoading(false);
-    }
-  }, [page, debouncedSearch, warehouseFilter, statusFilter]);
+    },
+    [page, debouncedSearch, warehouseFilter, statusFilter],
+  );
 
   useEffect(() => {
-    void loadData();
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
 
   useEffect(() => {

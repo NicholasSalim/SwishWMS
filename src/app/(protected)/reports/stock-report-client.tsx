@@ -81,44 +81,55 @@ export function StockReportClient({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchReport = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      params.set("page", String(page));
-      params.set("pageSize", "25");
-      if (warehouseId) params.set("warehouseId", warehouseId);
-      if (status) params.set("status", status);
-      if (lowStockOnly) params.set("lowStockOnly", "true");
-      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+  const fetchReport = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams();
+        params.set("page", String(page));
+        params.set("pageSize", "25");
+        if (warehouseId) params.set("warehouseId", warehouseId);
+        if (status) params.set("status", status);
+        if (lowStockOnly) params.set("lowStockOnly", "true");
+        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
 
-      const res = await fetch(`/api/v1/reports/stock?${params.toString()}`);
-      const json = await res.json();
-      if (!res.ok) {
-        setError(
-          json.error?.message ?? json.message ?? messages.reports.stock.loadError,
-        );
-        return;
+        const res = await fetch(`/api/v1/reports/stock?${params.toString()}`, {
+          signal,
+        });
+        const json = await res.json();
+        if (signal?.aborted) return;
+        if (!res.ok) {
+          setError(
+            json.error?.message ?? json.message ?? messages.reports.stock.loadError,
+          );
+          return;
+        }
+        setData(json as StockReportPayload);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(messages.common.networkError);
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-      setData(json as StockReportPayload);
-    } catch {
-      setError(messages.common.networkError);
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    page,
-    warehouseId,
-    status,
-    lowStockOnly,
-    debouncedSearch,
-    messages.reports.stock.loadError,
-    messages.common.networkError,
-  ]);
+    },
+    [
+      page,
+      warehouseId,
+      status,
+      lowStockOnly,
+      debouncedSearch,
+      messages.reports.stock.loadError,
+      messages.common.networkError,
+    ],
+  );
 
   useEffect(() => {
-    void fetchReport();
+    const controller = new AbortController();
+    void fetchReport(controller.signal);
+    return () => controller.abort();
   }, [fetchReport]);
 
   useEffect(() => {

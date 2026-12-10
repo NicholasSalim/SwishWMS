@@ -51,7 +51,8 @@ export function PerformanceReportClient({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchReport = useCallback(async () => {
+  const fetchReport = useCallback(
+    async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
@@ -62,8 +63,10 @@ export function PerformanceReportClient({
 
       const res = await fetch(
         `/api/v1/reports/performance?${params.toString()}`,
+        { signal },
       );
       const json = await res.json();
+      if (signal?.aborted) return;
       if (!res.ok) {
         setError(
           json.error?.message ??
@@ -73,10 +76,13 @@ export function PerformanceReportClient({
         return;
       }
       setData(json as PerformanceReportPayload);
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError(messages.common.networkError);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, [
     warehouseId,
@@ -87,7 +93,9 @@ export function PerformanceReportClient({
   ]);
 
   useEffect(() => {
-    void fetchReport();
+    const controller = new AbortController();
+    void fetchReport(controller.signal);
+    return () => controller.abort();
   }, [fetchReport]);
 
   function handleExportCsv() {

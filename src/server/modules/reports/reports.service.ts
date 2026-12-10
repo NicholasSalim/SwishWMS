@@ -119,6 +119,7 @@ export async function getStockReport(
       db.product.findMany({
         where: { isActive: true, minStock: { gt: 0 } },
         select: { id: true, minStock: true },
+        take: 5000,
       }),
     ]);
 

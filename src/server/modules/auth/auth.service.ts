@@ -28,6 +28,17 @@ import type {
 } from "./auth.schema";
 
 const PASSWORD_RESET_TTL_MINUTES = 10;
+
+let dummyPasswordHashPromise: Promise<string> | null = null;
+
+function getDummyPasswordHash(): Promise<string> {
+  if (!dummyPasswordHashPromise) {
+    dummyPasswordHashPromise = hashPassword("SwishWMS-Timing-Guard#9xQ2!");
+  }
+  return dummyPasswordHashPromise;
+}
+
+const FORGOT_PASSWORD_MIN_DURATION_MS = 250;
 const GENERIC_LOGIN_ERROR = "Email atau kata sandi salah.";
 const GENERIC_FORGOT_PASSWORD_MESSAGE =
   "Jika email terdaftar dan aktif, tautan pemulihan kata sandi telah dikirim ke alamat email terdaftar.";
@@ -80,6 +91,8 @@ export async function loginWithPassword(
   });
 
   if (!user || user.status !== "ACTIVE" || !user.passwordHash) {
+    // Perform dummy Argon2id verification to equalize response timing and prevent email enumeration
+    await verifyPassword(await getDummyPasswordHash(), input.password);
     await writeAuditLog(
       {
         actorId: user?.id ?? null,
@@ -282,6 +295,7 @@ export async function requestPasswordReset(
     db,
   );
 
+  const startedAt = Date.now();
   const user = await db.user.findUnique({
     where: { email: input.email },
   });
@@ -341,6 +355,14 @@ export async function requestPasswordReset(
         "Jika Anda tidak mengajukan permintaan ini, abaikan email ini.",
       ].join("\n"),
     });
+  }
+
+  if (process.env.NODE_ENV !== "test") {
+    const elapsed = Date.now() - startedAt;
+    const remaining = FORGOT_PASSWORD_MIN_DURATION_MS - elapsed;
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
   }
 
   return { message: GENERIC_FORGOT_PASSWORD_MESSAGE };
