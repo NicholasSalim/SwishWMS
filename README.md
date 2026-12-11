@@ -9,7 +9,7 @@ Sistem Manajemen Gudang (Warehouse Management System) untuk operasional gudang i
 - **Database**: PostgreSQL (Supabase) + Prisma ORM
 - **Validasi & Keamanan**: Zod, Argon2id, sesi berbasis DB (HTTP-only cookie), RBAC & scope gudang, proteksi CSRF same-origin, idempotensi API (`Idempotency-Key`)
 - **Pengujian**: Vitest (unit/integrasi) & Playwright (E2E)
-- **CI/CD & Deployment**: GitHub Actions + Netlify
+- **CI/CD & Deployment**: GitHub Actions + Render
 
 ## Pengembangan Lokal
 
@@ -41,23 +41,23 @@ pnpm test:e2e
 
 ## Manajemen Environment & Rahasia (Secrets)
 
-Jangan pernah memasukkan file `.env` atau kredensial ke Git. Konfigurasikan variabel berikut secara terpisah di **Netlify Environment Variables** dan **GitHub Environment Secrets (`production`)**:
+Jangan pernah memasukkan file `.env` atau kredensial ke Git. Konfigurasikan variabel berikut secara terpisah di **Render Environment Variables** dan **GitHub Environment Secrets (`production`)**:
 
 | Variabel | Lokasi | Keterangan |
 | --- | --- | --- |
-| `DATABASE_URL` | Netlify + GitHub | Pooled PostgreSQL connection string (Supabase PgBouncer) |
-| `DIRECT_URL` | Netlify + GitHub | Direct PostgreSQL connection string untuk `prisma migrate deploy` |
-| `APP_URL` | Netlify | URL publik aplikasi (contoh: `https://wms.perusahaan.co.id`) |
-| `DEFAULT_TIMEZONE` | Netlify | `Asia/Jakarta` |
-| `SESSION_INACTIVITY_HOURS` | Netlify (opsional) | Default `8` |
-| `SESSION_MAX_LIFETIME_HOURS` | Netlify (opsional) | Default `24` |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Netlify | Kredensial SMTP (Brevo) untuk aktivasi akun & reset kata sandi |
+| `DATABASE_URL` | Render + GitHub | Pooled PostgreSQL connection string (Supabase PgBouncer) |
+| `DIRECT_URL` | Render + GitHub | Direct PostgreSQL connection string untuk `prisma migrate deploy` |
+| `APP_URL` | Render | URL publik aplikasi (contoh: `https://swish-wms.onrender.com`) |
+| `DEFAULT_TIMEZONE` | Render | `Asia/Jakarta` |
+| `SESSION_INACTIVITY_HOURS` | Render (opsional) | Default `8` |
+| `SESSION_MAX_LIFETIME_HOURS` | Render (opsional) | Default `24` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Render | Kredensial SMTP (Brevo) untuk aktivasi akun & reset kata sandi |
 
 ## Deployment Produksi & Migrasi Terkontrol
 
 1. Setiap PR dan push ke `main` otomatis menjalankan `.github/workflows/ci.yml` (Lint, Typecheck, Prisma Validate, Migrate Deploy pada Postgres CI, Seed, Vitest, Next.js Build, dan Playwright E2E).
 2. Sebelum merilis perubahan skema database ke produksi, jalankan workflow manual **Production Prisma Migration** (`.github/workflows/migrate-production.yml`) pada GitHub Environment `production` (memerlukan konfirmasi input `MIGRATE` dan persetujuan reviewer environment).
-3. Netlify membangun aplikasi dari `netlify.toml` (`pnpm prisma:generate && pnpm build`) tanpa menjalankan migrasi destruktif saat build.
+3. Render membangun aplikasi dari `render.yaml` (`pnpm install --frozen-lockfile && pnpm build` dan `pnpm start`, region Singapore) tanpa menjalankan migrasi destruktif saat build.
 
 ## Monitoring, Health Check & Logging
 
