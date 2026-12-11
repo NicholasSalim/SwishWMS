@@ -1,4 +1,4 @@
-﻿export const enMessages = {
+export const enMessages = {
   app: {
     badge: "Warehouse Management System",
     title: "SwishWMS",
@@ -675,6 +675,19 @@
     tabDeliveryOrders: "Delivery Orders",
     tabPicking: "Picking",
     tabPacking: "Check & Pack",
+    packQueueTitle: "Checking & Packing Queue",
+    packQueueSubtitle:
+      "Verify picked items, create shipping packages, and complete packing before dispatch.",
+    packQueueEmpty:
+      "No Delivery Orders are waiting for checking or packing.",
+    packQueueLoadError: "Failed to load checking & packing queue.",
+    packOpenStationButton: "Open Check & Pack Station",
+    packBackToQueue: "Back to Check & Pack Queue",
+    packViewDoOverview: "View DO Overview",
+    packNoActionableNotice:
+      "This Delivery Order is not currently in the checking or packing stage.",
+    wholeUnitQtyError:
+      "Quantity for {sku} ({uom}) must be a whole number.",
     tabDispatch: "Dispatch",
     soTitle: "Sales Orders",
     soSubtitle: "Manage customer sales orders, stock validation, and inventory reservations.",
@@ -710,6 +723,12 @@
     soAddItem: "Add Product",
     soRemoveItem: "Remove",
     soFieldProduct: "Product",
+    soAvailableStockLabel: "Available stock",
+    soOutOfStockLabel: "Out of stock (0)",
+    soNoAvailableStockError:
+      "Select products that have available stock in this warehouse.",
+    soExceedsStockError:
+      "Ordered quantity for {sku} ({requested} {uom}) exceeds available stock ({available} {uom}).",
     soFieldUom: "Unit",
     soFieldQty: "Quantity",
     soFieldUnitPrice: "Unit Price (Optional)",
@@ -869,6 +888,9 @@
     shipNoEligibleDo: "No PACKED Delivery Orders waiting for shipment.",
     shipSubmitCreate: "Create Shipment & Generate Surat Jalan",
     shipVerifySectionTitle: "Package Verification Before Loading",
+    shipScanPackageLabel: "Scan or enter package barcode (PKG-...)",
+    shipPackageAlreadyVerified: "Package {code} is already verified.",
+    packPrintSingleLabel: "Print Label",
     shipVerifyPlaceholder: "Scan or enter package code (PKG-...)...",
     shipVerifyButton: "Verify Package",
     shipVerifiedBadge: "Verified",
@@ -982,6 +1004,10 @@
     cntApproveButton: "Approve Stock Count",
     cntApproveConfirm: "Approve {code}? Any variances will automatically create an Adjustment Request for separate approval.",
     cntScanLabel: "Scan Product / Location Barcode",
+    cntScanNotInCount: "{label} is not in this stock count session.",
+    cntScanMatchedMultiple: "Found {count} matching rows for {label}.",
+    cntScanMatchedSingle: "Focused on row {label}.",
+    cntScanClearFilter: "Show All",
     cntColCounted: "Counted",
     cntColRecount: "Recount",
     cntColVariance: "Variance",
