@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
+import { formatNumberId } from "@/lib/format";
 import { isFractionalUom } from "@/lib/uom";
 
 export interface WarehouseOption {
@@ -33,6 +34,7 @@ export interface ProductOption {
   name: string;
   baseUom: string;
   uoms: string[];
+  uomFactors?: Record<string, number>;
 }
 
 interface LineDraft {
@@ -64,22 +66,22 @@ export function SoFormClient({
   warehouses,
   customers,
   products,
+  availableStockByWarehouse,
   initial,
 }: {
   mode: "create" | "edit";
   warehouses: WarehouseOption[];
   customers: CustomerOption[];
   products: ProductOption[];
+  availableStockByWarehouse?: Record<string, Record<string, number>>;
   initial?: InitialSoData;
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
   const toast = useToast();
-  const firstProduct = products[0];
 
-  const [warehouseId, setWarehouseId] = useState(
-    initial?.warehouseId ?? warehouses[0]?.id ?? "",
-  );
+  const initialWarehouseId = initial?.warehouseId ?? warehouses[0]?.id ?? "";
+  const [warehouseId, setWarehouseId] = useState(initialWarehouseId);
   const [customerId, setCustomerId] = useState(
     initial?.customerId ?? customers[0]?.id ?? "",
   );
@@ -88,6 +90,13 @@ export function SoFormClient({
     initial?.customerPoRef ?? "",
   );
   const [notes, setNotes] = useState(initial?.notes ?? "");
+
+  const getFirstAvailableProduct = (whId: string) => {
+    const whStock = availableStockByWarehouse?.[whId];
+    if (!whStock) return undefined;
+    return products.find((p) => (whStock[p.id] ?? 0) > 0);
+  };
+
   const [lines, setLines] = useState<LineDraft[]>(() => {
     if (initial && initial.items.length > 0) {
       return initial.items.map((it, idx) => ({
@@ -98,11 +107,12 @@ export function SoFormClient({
         unitPrice: it.unitPrice !== null ? String(it.unitPrice) : "",
       }));
     }
+    const firstAvail = getFirstAvailableProduct(initialWarehouseId);
     return [
       {
         key: 1,
-        productId: firstProduct?.id ?? "",
-        uomCode: firstProduct?.baseUom ?? "PCS",
+        productId: firstAvail?.id ?? "",
+        uomCode: firstAvail?.baseUom ?? "PCS",
         orderedQty: "1",
         unitPrice: "",
       },
@@ -137,22 +147,59 @@ export function SoFormClient({
     [customers],
   );
 
-  const productOptions = useMemo(
-    () =>
-      products.map((p) => ({
-        value: p.id,
-        label: `${p.sku} — ${p.name}`,
-      })),
-    [products],
+  const warehouseStockMap = useMemo(
+    () => availableStockByWarehouse?.[warehouseId] ?? {},
+    [availableStockByWarehouse, warehouseId],
   );
 
+  const productOptions = useMemo(
+    () =>
+      products.map((p) => {
+        const available = warehouseStockMap[p.id] ?? 0;
+        const hasStock = available > 0;
+        return {
+          value: p.id,
+          label: `${p.sku} — ${p.name}`,
+          sublabel: hasStock
+            ? `${messages.outbound.soAvailableStockLabel}: ${formatNumberId(available)} ${p.baseUom}`
+            : messages.outbound.soOutOfStockLabel,
+          keywords: `${p.sku} ${p.name}`,
+          disabled: !hasStock,
+        };
+      }),
+    [
+      products,
+      warehouseStockMap,
+      messages.outbound.soAvailableStockLabel,
+      messages.outbound.soOutOfStockLabel,
+    ],
+  );
+
+  function handleWarehouseChange(nextWhId: string) {
+    setWarehouseId(nextWhId);
+    const nextStockMap = availableStockByWarehouse?.[nextWhId] ?? {};
+    setLines((prev) =>
+      prev.map((l) => {
+        if (!l.productId || (nextStockMap[l.productId] ?? 0) > 0) {
+          return l;
+        }
+        return { ...l, productId: "" };
+      }),
+    );
+  }
+
   function addLine() {
+    const usedIds = new Set(lines.map((l) => l.productId));
+    const whStock = availableStockByWarehouse?.[warehouseId] ?? {};
+    const nextAvail = products.find(
+      (p) => (whStock[p.id] ?? 0) > 0 && !usedIds.has(p.id),
+    );
     setLines((prev) => [
       ...prev,
       {
         key: nextKey,
-        productId: firstProduct?.id ?? "",
-        uomCode: firstProduct?.baseUom ?? "PCS",
+        productId: nextAvail?.id ?? "",
+        uomCode: nextAvail?.baseUom ?? "PCS",
         orderedQty: "1",
         unitPrice: "",
       },
@@ -202,6 +249,52 @@ export function SoFormClient({
           : messages.outbound.soUpdateError,
       );
       return;
+    }
+
+    if (
+      parsedItems.some(
+        (it) => !it.productId || (warehouseStockMap[it.productId] ?? 0) <= 0,
+      )
+    ) {
+      setError(messages.outbound.soNoAvailableStockError);
+      return;
+    }
+
+    // Aggregate total requested base qty per product across all lines and enforce available stock cap
+    const requestedBaseByProduct = new Map<string, number>();
+    for (const it of parsedItems) {
+      if (!Number.isFinite(it.orderedQty) || it.orderedQty <= 0) {
+        setError(messages.outbound.soCreateError);
+        return;
+      }
+      const prod = productById.get(it.productId);
+      const factor = prod?.uomFactors?.[it.uomCode] ?? 1;
+      const baseQty = Number((it.orderedQty * factor).toFixed(6));
+      requestedBaseByProduct.set(
+        it.productId,
+        Number(
+          ((requestedBaseByProduct.get(it.productId) ?? 0) + baseQty).toFixed(
+            6,
+          ),
+        ),
+      );
+    }
+
+    for (const [prodId, reqBase] of requestedBaseByProduct.entries()) {
+      const avail = warehouseStockMap[prodId] ?? 0;
+      if (reqBase > avail) {
+        const prod = productById.get(prodId);
+        const sku = prod?.sku ?? prodId;
+        const uom = prod?.baseUom ?? "";
+        setError(
+          messages.outbound.soExceedsStockError
+            .replace("{sku}", sku)
+            .replace("{requested}", formatNumberId(reqBase))
+            .replace("{available}", formatNumberId(avail))
+            .replace("{uom}", uom),
+        );
+        return;
+      }
     }
 
     await runSubmit(
@@ -302,12 +395,12 @@ export function SoFormClient({
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>
-          <CardContent className="grid gap-4 p-5 md:grid-cols-2">
+          <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
             <div className="space-y-1.5">
               <Label>{messages.outbound.soFieldWarehouse}</Label>
               <SearchableSelect
                 value={warehouseId}
-                onChange={setWarehouseId}
+                onChange={handleWarehouseChange}
                 options={warehouseOptions}
                 disabled={mode === "edit"}
               />
@@ -385,7 +478,7 @@ export function SoFormClient({
                 return (
                   <div
                     key={line.key}
-                    className="grid gap-3 rounded-lg border border-border p-3 md:grid-cols-12"
+                    className="grid grid-cols-1 gap-3 rounded-lg border border-border p-3 md:grid-cols-12"
                   >
                     <div className="space-y-1 md:col-span-5">
                       <Label className="text-xs">

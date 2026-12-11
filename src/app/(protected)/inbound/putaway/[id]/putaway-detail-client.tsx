@@ -68,7 +68,6 @@ export function PutawayDetailClient({
   );
   const [qty, setQty] = useState(String(remainingQty));
   const [notes, setNotes] = useState("");
-  const [productVerified, setProductVerified] = useState(false);
   const { submitting, run: runSubmit } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
 
@@ -178,7 +177,7 @@ export function PutawayDetailClient({
 
       {error ? <Alert variant="error">{error}</Alert> : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="p-4 text-sm">
             <p className="text-xs text-muted-foreground">
@@ -218,25 +217,6 @@ export function PutawayDetailClient({
           <CardContent className="space-y-4 p-6">
             <BarcodeScannerInput
               warehouseId={task.warehouse.id}
-              expectedKind="PRODUCT"
-              expectedProductId={task.product.id}
-              label={messages.inbound.putScanProductLabel}
-              onScanMatch={(res) => {
-                if (res.kind === "PRODUCT") {
-                  setProductVerified(true);
-                }
-              }}
-            />
-
-            {productVerified ? (
-              <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-500">
-                <CheckCircle2 className="h-4 w-4" />
-                {messages.inbound.putProductVerified}
-              </p>
-            ) : null}
-
-            <BarcodeScannerInput
-              warehouseId={task.warehouse.id}
               expectedKind="LOCATION"
               expectedLocationType="STORAGE"
               label={messages.inbound.putScanLocationLabel}
@@ -253,7 +233,7 @@ export function PutawayDetailClient({
       {isActionable ? (
         <form onSubmit={handleConfirm} className="space-y-4">
           <Card>
-            <CardContent className="grid gap-4 p-6 sm:grid-cols-2">
+            <CardContent className="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="toLocationId">
                   {messages.inbound.putFieldDestination}

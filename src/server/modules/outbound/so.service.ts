@@ -67,11 +67,18 @@ async function resolveSoItemsWithBaseQty(
   });
   const productMap = new Map(products.map((p) => [p.id, p]));
 
+  const seenProductIds = new Set<string>();
   return items.map((item) => {
     const product = productMap.get(item.productId);
     if (!product) {
       throw validationError("Produk pada baris Sales Order tidak ditemukan.");
     }
+    if (seenProductIds.has(product.id)) {
+      throw validationError(
+        `Produk ${product.sku} tidak boleh diduplikasi pada Sales Order yang sama.`,
+      );
+    }
+    seenProductIds.add(product.id);
     if (!product.isActive) {
       throw validationError(
         `Produk ${product.sku} tidak aktif dan tidak dapat dipesan.`,
@@ -229,11 +236,52 @@ async function allocateAndReserveOrderItems(
   }> = [];
   const itemAddedReserve = new Map<string, number>();
 
+  // Account for in-flight picked-but-not-yet-dispatched quantities on active Delivery Orders
+  // so picking (which frees SalesOrderItem.reservedBaseQty) cannot be re-reserved or over-dispatched.
+  const inFlightPickedBySoItem = new Map<string, number>();
+  const soItemIds = params.items.map((i) => i.id);
+  if (
+    soItemIds.length > 0 &&
+    "deliveryOrderItem" in tx &&
+    tx.deliveryOrderItem &&
+    typeof tx.deliveryOrderItem.findMany === "function"
+  ) {
+    const activeDoItems = await tx.deliveryOrderItem.findMany({
+      where: {
+        salesOrderItemId: { in: soItemIds },
+        deliveryOrder: { status: { not: "CANCELLED" } },
+      },
+      select: {
+        salesOrderItemId: true,
+        pickedBaseQty: true,
+        dispatchedBaseQty: true,
+      },
+    });
+    for (const di of activeDoItems) {
+      const inFlight = roundQty(
+        Math.max(
+          0,
+          decimalToNumber(di.pickedBaseQty) -
+            decimalToNumber(di.dispatchedBaseQty),
+        ),
+      );
+      if (inFlight > 0) {
+        inFlightPickedBySoItem.set(
+          di.salesOrderItemId,
+          roundQty((inFlightPickedBySoItem.get(di.salesOrderItemId) ?? 0) + inFlight),
+        );
+      }
+    }
+  }
+
   for (const item of params.items) {
     const ordered = decimalToNumber(item.orderedBaseQty);
     const reserved = decimalToNumber(item.reservedBaseQty);
     const dispatched = decimalToNumber(item.dispatchedBaseQty);
-    const needed = roundQty(Math.max(0, ordered - dispatched - reserved));
+    const inFlight = inFlightPickedBySoItem.get(item.id) ?? 0;
+    const needed = roundQty(
+      Math.max(0, ordered - dispatched - reserved - inFlight),
+    );
     if (needed <= 0) continue;
 
     const bins = poolByProduct.get(item.productId) ?? [];
@@ -569,6 +617,72 @@ export async function getSalesOrderById(
   };
 }
 
+async function assertSufficientStorageStock(
+  warehouseId: string,
+  items: Array<{ productId: string; orderedBaseQty: number }>,
+  db: PrismaClient,
+): Promise<void> {
+  const requestedByProduct = new Map<string, number>();
+  for (const it of items) {
+    requestedByProduct.set(
+      it.productId,
+      roundQty((requestedByProduct.get(it.productId) ?? 0) + it.orderedBaseQty),
+    );
+  }
+  const productIds = Array.from(requestedByProduct.keys());
+  if (productIds.length === 0) return;
+
+  const balances = await db.inventoryBalance.findMany({
+    where: {
+      warehouseId,
+      productId: { in: productIds },
+      status: "AVAILABLE",
+      qtyOnHand: { gt: 0 },
+      location: { isActive: true, type: "STORAGE" },
+    },
+    select: { productId: true, qtyOnHand: true, qtyReserved: true },
+  });
+
+  const availByProduct = new Map<string, number>();
+  for (const b of balances) {
+    const avail = roundQty(
+      Math.max(0, decimalToNumber(b.qtyOnHand) - decimalToNumber(b.qtyReserved)),
+    );
+    availByProduct.set(
+      b.productId,
+      roundQty((availByProduct.get(b.productId) ?? 0) + avail),
+    );
+  }
+
+  const shortages: Array<{ productId: string; requested: number; available: number }> =
+    [];
+  for (const [productId, requested] of requestedByProduct.entries()) {
+    const available = availByProduct.get(productId) ?? 0;
+    if (requested > available) {
+      shortages.push({ productId, requested, available });
+    }
+  }
+
+  if (shortages.length > 0) {
+    const products = await db.product.findMany({
+      where: { id: { in: shortages.map((s) => s.productId) } },
+      select: { id: true, sku: true, baseUom: true },
+    });
+    const prodMap = new Map(products.map((p) => [p.id, p]));
+    const detailText = shortages
+      .map((s) => {
+        const p = prodMap.get(s.productId);
+        const label = p ? `${p.sku}` : s.productId;
+        const uom = p ? ` ${p.baseUom}` : "";
+        return `${label} (dipesan ${s.requested}${uom}, tersedia ${s.available}${uom})`;
+      })
+      .join("; ");
+    throw validationError(
+      `Jumlah pesanan melebihi stok tersedia di lokasi penyimpanan: ${detailText}.`,
+    );
+  }
+}
+
 export async function createSalesOrder(
   actor: AuthenticatedActor,
   rawInput: CreateSalesOrderInput,
@@ -600,6 +714,7 @@ export async function createSalesOrder(
   }
 
   const resolvedItems = await resolveSoItemsWithBaseQty(input.items, db);
+  await assertSufficientStorageStock(warehouse.id, resolvedItems, db);
 
   const created = await db.$transaction(async (tx) => {
     const seq = await nextDocumentCode(
@@ -712,6 +827,9 @@ export async function updateSalesOrder(
   const resolvedItems = input.items
     ? await resolveSoItemsWithBaseQty(input.items, db)
     : null;
+  if (resolvedItems) {
+    await assertSufficientStorageStock(existing.warehouseId, resolvedItems, db);
+  }
 
   const updated = await db.$transaction(async (tx) => {
     await lockSalesOrderRow(tx, id);

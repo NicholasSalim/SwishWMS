@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, RefreshCw, Save, Send } from "lucide-react";
+import { ArrowLeft, CheckCircle2, RefreshCw, Save, Send, X } from "lucide-react";
 import { BarcodeScannerInput } from "@/components/barcode/barcode-scanner-input";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
@@ -66,6 +66,16 @@ export function StockCountDetailClient({
 
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [recounts, setRecounts] = useState<Record<string, string>>({});
+  const [scannedLocation, setScannedLocation] = useState<{
+    id: string;
+    code: string;
+    name: string;
+  } | null>(null);
+  const [scannedProduct, setScannedProduct] = useState<{
+    id: string;
+    sku: string;
+    name: string;
+  } | null>(null);
 
   useEffect(() => {
     const cMap: Record<string, string> = {};
@@ -77,6 +87,34 @@ export function StockCountDetailClient({
     setCounts(cMap);
     setRecounts(rMap);
   }, [sc.items]);
+
+  const visibleItems = useMemo(() => {
+    if (!scannedLocation && !scannedProduct) return sc.items;
+    return sc.items.filter((it) => {
+      if (scannedLocation && it.location.id !== scannedLocation.id) {
+        return false;
+      }
+      if (scannedProduct && it.product.id !== scannedProduct.id) {
+        return false;
+      }
+      return true;
+    });
+  }, [sc.items, scannedLocation, scannedProduct]);
+
+  const hasScanFilter = Boolean(scannedLocation || scannedProduct);
+
+  function focusItemInput(itemId: string) {
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(
+        `count-input-${itemId}`,
+      ) as HTMLInputElement | null;
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+        el.select();
+      }
+    });
+  }
 
   const hasRecountItems = sc.items.some((i) => i.needsRecount);
 
@@ -240,19 +278,141 @@ export function StockCountDetailClient({
 
       {sc.status === "IN_PROGRESS" && canExecute ? (
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="space-y-3 p-4">
             <BarcodeScannerInput
               warehouseId={sc.warehouse.id}
               expectedKind="ANY"
               label={messages.inventoryControl.cntScanLabel}
               onScanMatch={(res) => {
-                if (res.kind === "PRODUCT") {
-                  setNotice(`${res.product.sku} — ${res.product.name}`);
-                } else {
-                  setNotice(`${res.location.code} — ${res.location.name}`);
+                if (res.kind === "LOCATION") {
+                  const locMatches = sc.items.filter(
+                    (it) => it.location.id === res.location.id,
+                  );
+                  if (locMatches.length === 0) {
+                    setNotice(
+                      messages.inventoryControl.cntScanNotInCount.replace(
+                        "{label}",
+                        `${res.location.code} — ${res.location.name}`,
+                      ),
+                    );
+                    return;
+                  }
+                  const combined = scannedProduct
+                    ? locMatches.filter(
+                        (it) => it.product.id === scannedProduct.id,
+                      )
+                    : locMatches;
+                  setScannedLocation({
+                    id: res.location.id,
+                    code: res.location.code,
+                    name: res.location.name,
+                  });
+                  if (scannedProduct && combined.length === 0) {
+                    setScannedProduct(null);
+                  }
+                  const finalMatches =
+                    combined.length > 0 ? combined : locMatches;
+                  if (finalMatches.length === 1) {
+                    const row = finalMatches[0]!;
+                    setNotice(
+                      messages.inventoryControl.cntScanMatchedSingle.replace(
+                        "{label}",
+                        `${row.location.code} · ${row.product.sku}`,
+                      ),
+                    );
+                    focusItemInput(row.id);
+                  } else {
+                    setNotice(
+                      messages.inventoryControl.cntScanMatchedMultiple
+                        .replace("{count}", String(finalMatches.length))
+                        .replace("{label}", res.location.code),
+                    );
+                  }
+                } else if (res.kind === "PRODUCT") {
+                  const prodMatches = sc.items.filter(
+                    (it) => it.product.id === res.product.id,
+                  );
+                  if (prodMatches.length === 0) {
+                    setNotice(
+                      messages.inventoryControl.cntScanNotInCount.replace(
+                        "{label}",
+                        `${res.product.sku} — ${res.product.name}`,
+                      ),
+                    );
+                    return;
+                  }
+                  const combined = scannedLocation
+                    ? prodMatches.filter(
+                        (it) => it.location.id === scannedLocation.id,
+                      )
+                    : prodMatches;
+                  setScannedProduct({
+                    id: res.product.id,
+                    sku: res.product.sku,
+                    name: res.product.name,
+                  });
+                  if (scannedLocation && combined.length === 0) {
+                    setScannedLocation(null);
+                  }
+                  const finalMatches =
+                    combined.length > 0 ? combined : prodMatches;
+                  if (finalMatches.length === 1) {
+                    const row = finalMatches[0]!;
+                    setNotice(
+                      messages.inventoryControl.cntScanMatchedSingle.replace(
+                        "{label}",
+                        `${row.location.code} · ${row.product.sku}`,
+                      ),
+                    );
+                    focusItemInput(row.id);
+                  } else {
+                    setNotice(
+                      messages.inventoryControl.cntScanMatchedMultiple
+                        .replace("{count}", String(finalMatches.length))
+                        .replace("{label}", res.product.sku),
+                    );
+                  }
                 }
               }}
             />
+
+            {hasScanFilter ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {scannedLocation ? (
+                  <button
+                    type="button"
+                    onClick={() => setScannedLocation(null)}
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-1 font-mono hover:bg-accent"
+                  >
+                    {scannedLocation.code}
+                    <X className="h-3 w-3" />
+                  </button>
+                ) : null}
+                {scannedProduct ? (
+                  <button
+                    type="button"
+                    onClick={() => setScannedProduct(null)}
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-1 font-mono hover:bg-accent"
+                  >
+                    {scannedProduct.sku}
+                    <X className="h-3 w-3" />
+                  </button>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => {
+                    setScannedLocation(null);
+                    setScannedProduct(null);
+                    setNotice(null);
+                  }}
+                >
+                  {messages.inventoryControl.cntScanClearFilter} ({sc.items.length})
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}
@@ -298,8 +458,11 @@ export function StockCountDetailClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {sc.items.map((it) => (
-                  <tr key={it.id}>
+                {visibleItems.map((it) => (
+                  <tr
+                    key={it.id}
+                    className={hasScanFilter ? "bg-accent/30" : undefined}
+                  >
                     <td className="px-4 py-3 font-mono text-xs">
                       {it.location.code}
                       <div className="text-muted-foreground">
@@ -327,6 +490,7 @@ export function StockCountDetailClient({
                     <td className="px-4 py-3 text-right">
                       {sc.status === "IN_PROGRESS" && canExecute ? (
                         <Input
+                          id={`count-input-${it.id}`}
                           type="number"
                           min="0"
                           step="any"

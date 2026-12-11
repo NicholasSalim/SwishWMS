@@ -230,7 +230,7 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
           aria-label={messages.products.filterCategoryAria}
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
           <option value="">{messages.products.allCategories}</option>
           {categories.map((cat) => (
@@ -243,7 +243,7 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
           aria-label={messages.products.filterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
           <option value="">{messages.products.allStatuses}</option>
           <option value="true">{messages.warehouses.statusActive}</option>

@@ -137,4 +137,50 @@ describe("barcode.service", () => {
       ),
     ).rejects.toThrow(AppError);
   });
+
+  it("identifies a shipping package and rejects packages from another Delivery Order", async () => {
+    const pkgDb = {
+      productBarcode: { findUnique: vi.fn(async () => null) },
+      product: { findFirst: vi.fn(async () => null) },
+      location: { findFirst: vi.fn(async () => null) },
+      package: {
+        findFirst: vi.fn(async () => ({
+          id: "pkg-1",
+          code: "PKG-WH01-202612-0001",
+          deliveryOrderId: "do-1",
+          verifiedAt: null,
+        })),
+      },
+    } as unknown as PrismaClient;
+
+    const ok = await lookupBarcode(
+      makeActor(),
+      {
+        code: "PKG-WH01-202612-0001",
+        warehouseId: "wh-1",
+        expectedKind: "PACKAGE",
+        expectedDeliveryOrderId: "do-1",
+      },
+      pkgDb,
+    );
+    expect(ok.matched).toBe(true);
+    if (ok.matched && ok.kind === "PACKAGE") {
+      expect(ok.package.code).toBe("PKG-WH01-202612-0001");
+    }
+
+    const wrongDo = await lookupBarcode(
+      makeActor(),
+      {
+        code: "PKG-WH01-202612-0001",
+        warehouseId: "wh-1",
+        expectedKind: "PACKAGE",
+        expectedDeliveryOrderId: "do-other",
+      },
+      pkgDb,
+    );
+    expect(wrongDo.matched).toBe(false);
+    if (!wrongDo.matched) {
+      expect(wrongDo.reason).toBe("WRONG_PACKAGE");
+    }
+  });
 });

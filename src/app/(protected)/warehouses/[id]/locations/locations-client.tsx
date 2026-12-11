@@ -292,7 +292,7 @@ export function LocationsClient({
           aria-label={messages.locations.filterLevelAria}
           value={levelFilter}
           onChange={(e) => setLevelFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
           <option value="">{messages.locations.allLevels}</option>
           {LOCATION_LEVELS.map((lvl) => (
@@ -305,7 +305,7 @@ export function LocationsClient({
           aria-label={messages.locations.filterTypeAria}
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
           <option value="">{messages.locations.allTypes}</option>
           {LOCATION_TYPES.map((tp) => (
@@ -318,7 +318,7 @@ export function LocationsClient({
           aria-label={messages.locations.filterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
           <option value="">{messages.locations.allStatuses}</option>
           <option value="true">{messages.warehouses.statusActive}</option>
@@ -393,8 +393,12 @@ export function LocationsClient({
                 </tr>
               ) : (
                 locations.map((loc) => {
+                  const isPrintableLocation =
+                    loc.level === "BIN" ||
+                    loc.level === "SHELF" ||
+                    loc.type !== "STORAGE";
                   const actionItems: RowActionItem[] = [];
-                  if (canPrint) {
+                  if (canPrint && isPrintableLocation) {
                     actionItems.push({
                       kind: "button",
                       label: messages.locations.actionPrintLabel,

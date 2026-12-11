@@ -811,4 +811,95 @@ describe("receiving.service (receiving, discrepancies & GRN confirmation)", () =
       ),
     ).rejects.toThrow(AppError);
   });
+
+  it("blocks GRN confirmation when recorded quantity does not exactly match APPROVED discrepancy", async () => {
+    const makeApprovedTx = (
+      expectedBaseQty: number,
+      goodBaseQty: number,
+      quarantineBaseQty: number,
+      discrepancies: Array<{
+        id: string;
+        status: string;
+        type: string;
+        productId: string;
+        actualQty: number;
+      }>,
+    ) => ({
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-app",
+          code: "RCV-WH01-202612-0005",
+          warehouseId: "wh-1",
+          inboundDeliveryId: "del-5",
+          status: "IN_PROGRESS",
+          receivingLocationId: "loc-rcv",
+          quarantineLocationId: "loc-qrt",
+          warehouse: { id: "wh-1", code: "WH01", timezone: "Asia/Jakarta" },
+          inboundDelivery: { id: "del-5", purchaseOrderId: "po-1" },
+          items: [
+            {
+              id: "ri-app",
+              purchaseOrderItemId: "poi-1",
+              productId: "prod-1",
+              expectedBaseQty,
+              goodBaseQty,
+              quarantineBaseQty,
+            },
+          ],
+          grn: null,
+          discrepancies,
+        })),
+      },
+    });
+
+    // Expected 1, manager approved EXCESS=10, worker saved 9 -> must be blocked
+    const txExcessMismatch = makeApprovedTx(1, 9, 0, [
+      {
+        id: "disc-app-1",
+        status: "APPROVED",
+        type: "EXCESS",
+        productId: "prod-1",
+        actualQty: 10,
+      },
+    ]);
+    await expect(
+      confirmGrn(
+        makeActor(),
+        "rcv-app",
+        {},
+        META,
+        {
+          $transaction: vi.fn(
+            async (fn: (tx: typeof txExcessMismatch) => Promise<unknown>) =>
+              fn(txExcessMismatch),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toThrow(/tidak sesuai dengan jumlah selisih EXCESS yang disetujui manajer/i);
+
+    // Expected 10, manager approved SHORTAGE=6, worker saved 8 -> must be blocked
+    const txShortageMismatch = makeApprovedTx(10, 8, 0, [
+      {
+        id: "disc-app-2",
+        status: "APPROVED",
+        type: "SHORTAGE",
+        productId: "prod-1",
+        actualQty: 6,
+      },
+    ]);
+    await expect(
+      confirmGrn(
+        makeActor(),
+        "rcv-app",
+        {},
+        META,
+        {
+          $transaction: vi.fn(
+            async (fn: (tx: typeof txShortageMismatch) => Promise<unknown>) =>
+              fn(txShortageMismatch),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toThrow(/tidak sesuai dengan jumlah selisih SHORTAGE yang disetujui manajer/i);
+  });
 });

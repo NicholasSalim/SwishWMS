@@ -199,7 +199,7 @@ export function NewPoClient({
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>
-          <CardContent className="grid gap-4 p-6 sm:grid-cols-2">
+          <CardContent className="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="warehouseId">
                 {messages.inbound.poFieldWarehouse}
@@ -279,7 +279,7 @@ export function NewPoClient({
                 return (
                   <div
                     key={line.key}
-                    className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-12 sm:items-end"
+                    className="grid grid-cols-1 gap-3 rounded-lg border border-border p-3 sm:grid-cols-12 sm:items-end"
                   >
                     <div className="space-y-1 sm:col-span-5">
                       <Label>{messages.inbound.poFieldProduct}</Label>

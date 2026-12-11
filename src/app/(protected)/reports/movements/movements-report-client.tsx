@@ -213,7 +213,7 @@ export function MovementsReportClient({
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3 print:hidden">
-        <div className="relative min-w-[240px] flex-1">
+        <div className="relative w-full min-w-0 sm:w-auto sm:min-w-[240px] sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
@@ -264,13 +264,13 @@ export function MovementsReportClient({
 
       {/* Summary KPIs */}
       {loading && !data ? (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-20 w-full rounded-lg" />
           ))}
         </div>
       ) : data ? (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Card>
             <CardContent className="p-4">
               <p className="text-xs text-muted-foreground">

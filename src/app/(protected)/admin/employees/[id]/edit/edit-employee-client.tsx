@@ -150,7 +150,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
 
       <Card className="p-6 sm:p-8">
         {loading ? (
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="space-y-4">
               <Skeleton className="h-9 w-full" />
               <Skeleton className="h-9 w-full" />
@@ -169,7 +169,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <div className="space-y-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="employeeCode">
@@ -243,6 +243,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
                           type="button"
                           size="sm"
                           variant={active ? "default" : "outline"}
+                          className="h-auto max-w-full whitespace-normal py-1.5 text-left"
                           onClick={() =>
                             setSelectedWarehouseIds((prev) =>
                               toggleSelection(prev, wh.id),

@@ -164,7 +164,7 @@ export function NewAdjustmentClient({
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>
-          <CardContent className="grid gap-4 p-5 md:grid-cols-2">
+          <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
             <div className="space-y-1.5">
               <Label>{messages.inventoryControl.adjColWarehouse}</Label>
               <SearchableSelect
@@ -223,7 +223,7 @@ export function NewAdjustmentClient({
               {lines.map((line) => (
                 <div
                   key={line.key}
-                  className="grid gap-3 rounded-lg border border-border p-3 md:grid-cols-12"
+                  className="grid grid-cols-1 gap-3 rounded-lg border border-border p-3 md:grid-cols-12"
                 >
                   <div className="space-y-1 md:col-span-3">
                     <Label className="text-xs">

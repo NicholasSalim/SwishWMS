@@ -97,6 +97,11 @@ describe("outbound so.service", () => {
           },
         ]),
       },
+      inventoryBalance: {
+        findMany: vi.fn(async () => [
+          { productId: "prod-1", qtyOnHand: 100, qtyReserved: 0 },
+        ]),
+      },
       $transaction: vi.fn(
         async (fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx),
       ),

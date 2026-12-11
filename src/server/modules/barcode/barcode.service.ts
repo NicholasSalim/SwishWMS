@@ -9,8 +9,11 @@ import {
 export const barcodeLookupSchema = z.object({
   code: z.string().trim().min(1, "Kode barcode tidak boleh kosong.").max(128),
   warehouseId: z.string().trim().min(1).max(64),
-  expectedKind: z.enum(["PRODUCT", "LOCATION", "ANY"]).default("ANY"),
+  expectedKind: z
+    .enum(["PRODUCT", "LOCATION", "PACKAGE", "ANY"])
+    .default("ANY"),
   expectedProductId: z.string().trim().min(1).max(64).optional(),
+  expectedDeliveryOrderId: z.string().trim().min(1).max(64).optional(),
   expectedLocationType: z
     .enum(["RECEIVING", "STORAGE", "QUARANTINE", "STAGING", "DISPATCH", "DAMAGED"])
     .optional(),
@@ -47,12 +50,25 @@ export type BarcodeLookupResult =
       };
     }
   | {
+      found: true;
+      matched: true;
+      kind: "PACKAGE";
+      code: string;
+      package: {
+        id: string;
+        code: string;
+        deliveryOrderId: string;
+        verifiedAt: string | null;
+      };
+    }
+  | {
       found: boolean;
       matched: false;
       reason:
         | "UNKNOWN_BARCODE"
         | "WRONG_KIND"
         | "WRONG_PRODUCT"
+        | "WRONG_PACKAGE"
         | "WRONG_LOCATION_TYPE"
         | "INACTIVE_ENTITY";
       message: string;
@@ -114,12 +130,15 @@ export async function lookupBarcode(
         );
 
   if (resolvedProduct) {
-    if (input.expectedKind === "LOCATION") {
+    if (input.expectedKind !== "PRODUCT" && input.expectedKind !== "ANY") {
       return {
         found: true,
         matched: false,
         reason: "WRONG_KIND",
-        message: `Barcode ${resolvedProduct.product.sku} adalah produk, bukan lokasi gudang.`,
+        message:
+          input.expectedKind === "PACKAGE"
+            ? `Barcode ${resolvedProduct.product.sku} adalah produk, bukan paket.`
+            : `Barcode ${resolvedProduct.product.sku} adalah produk, bukan lokasi gudang.`,
       };
     }
     if (!resolvedProduct.product.isActive) {
@@ -174,12 +193,15 @@ export async function lookupBarcode(
   });
 
   if (location) {
-    if (input.expectedKind === "PRODUCT") {
+    if (input.expectedKind !== "LOCATION" && input.expectedKind !== "ANY") {
       return {
         found: true,
         matched: false,
         reason: "WRONG_KIND",
-        message: `Barcode ${location.code} adalah lokasi gudang, bukan produk.`,
+        message:
+          input.expectedKind === "PACKAGE"
+            ? `Barcode ${location.code} adalah lokasi gudang, bukan paket.`
+            : `Barcode ${location.code} adalah lokasi gudang, bukan produk.`,
       };
     }
     if (!location.isActive) {
@@ -212,6 +234,57 @@ export async function lookupBarcode(
         name: location.name,
         level: location.level,
         type: location.type,
+      },
+    };
+  }
+
+  // 3. Check Packing Package code within the authorized warehouse
+  const pkg =
+    db.package && typeof db.package.findFirst === "function"
+      ? await db.package.findFirst({
+          where: {
+            code: { equals: code, mode: "insensitive" },
+            deliveryOrder: { warehouseId: input.warehouseId },
+          },
+          select: {
+            id: true,
+            code: true,
+            deliveryOrderId: true,
+            verifiedAt: true,
+          },
+        })
+      : null;
+
+  if (pkg) {
+    if (input.expectedKind !== "PACKAGE" && input.expectedKind !== "ANY") {
+      return {
+        found: true,
+        matched: false,
+        reason: "WRONG_KIND",
+        message: `Barcode ${pkg.code} adalah paket pengiriman, bukan ${input.expectedKind === "PRODUCT" ? "produk" : "lokasi gudang"}.`,
+      };
+    }
+    if (
+      input.expectedDeliveryOrderId &&
+      pkg.deliveryOrderId !== input.expectedDeliveryOrderId
+    ) {
+      return {
+        found: true,
+        matched: false,
+        reason: "WRONG_PACKAGE",
+        message: `Paket ${pkg.code} bukan milik Delivery Order ini.`,
+      };
+    }
+    return {
+      found: true,
+      matched: true,
+      kind: "PACKAGE",
+      code,
+      package: {
+        id: pkg.id,
+        code: pkg.code,
+        deliveryOrderId: pkg.deliveryOrderId,
+        verifiedAt: pkg.verifiedAt ? pkg.verifiedAt.toISOString() : null,
       },
     };
   }

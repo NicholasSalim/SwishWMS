@@ -102,13 +102,13 @@ export function Pagination({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
         <button
           type="button"
           onClick={() => onPageChange(Math.max(1, page - 1))}
           disabled={loading || page <= 1}
           aria-label={messages.common.previousPage}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40 cursor-pointer sm:h-9 sm:w-9"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -118,7 +118,7 @@ export function Pagination({
             return (
               <span
                 key={token}
-                className="inline-flex h-9 w-7 items-center justify-center text-xs text-muted-foreground select-none"
+                className="inline-flex h-8 w-5 items-center justify-center text-xs text-muted-foreground select-none sm:h-9 sm:w-7"
               >
                 …
               </span>
@@ -134,7 +134,7 @@ export function Pagination({
               disabled={loading || isCurrent}
               aria-current={isCurrent ? "page" : undefined}
               className={cn(
-                "inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2.5 text-sm font-medium tabular-nums transition-colors cursor-pointer disabled:cursor-default",
+                "inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-medium tabular-nums transition-colors cursor-pointer disabled:cursor-default sm:h-9 sm:min-w-9 sm:px-2.5 sm:text-sm",
                 isCurrent
                   ? "border-primary bg-primary text-primary-foreground shadow-xs"
                   : "border-border bg-card text-foreground hover:bg-accent",
@@ -150,7 +150,7 @@ export function Pagination({
           onClick={() => onPageChange(Math.min(totalPages, page + 1))}
           disabled={loading || page >= totalPages}
           aria-label={messages.common.nextPage}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40 cursor-pointer sm:h-9 sm:w-9"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -158,12 +158,12 @@ export function Pagination({
         {totalPages > 1 ? (
           <form
             onSubmit={handleJumpSubmit}
-            className="ml-2 flex items-center gap-1.5 text-xs text-muted-foreground"
+            className="flex w-full items-center justify-center gap-1.5 pt-1 text-xs text-muted-foreground sm:ml-2 sm:w-auto sm:pt-0"
           >
             <label htmlFor={jumpInputId} className="sr-only">
               {messages.common.goToPage}
             </label>
-            <span className="hidden sm:inline">{messages.common.goToPage}</span>
+            <span>{messages.common.goToPage}</span>
             <input
               id={jumpInputId}
               type="number"

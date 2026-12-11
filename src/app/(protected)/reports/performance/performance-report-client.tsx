@@ -192,7 +192,7 @@ export function PerformanceReportClient({
       {error ? <Alert variant="error">{error}</Alert> : null}
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-24 w-full rounded-lg" />
           ))}
@@ -203,7 +203,7 @@ export function PerformanceReportClient({
             <h2 className="text-xs font-medium tracking-wider uppercase text-muted-foreground">
               {messages.reports.performance.inboundSection}
             </h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Card>
                 <CardContent className="p-4">
                   <p className="text-xs text-muted-foreground">
@@ -264,7 +264,7 @@ export function PerformanceReportClient({
             <h2 className="text-xs font-medium tracking-wider uppercase text-muted-foreground">
               {messages.reports.performance.outboundSection}
             </h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Card>
                 <CardContent className="p-4">
                   <p className="text-xs text-muted-foreground">

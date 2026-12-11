@@ -667,19 +667,17 @@ export async function confirmGrn(
       );
     }
 
-    const approvedOveragesByProduct = new Map<string, number>();
-    const latestDecisionByProductType = new Map<string, string>();
+    const latestByProductType = new Map<
+      string,
+      { status: string; actualQty: number }
+    >();
     for (const d of receiving.discrepancies) {
       const key = `${d.productId}:${d.type}`;
-      if (!latestDecisionByProductType.has(key)) {
-        latestDecisionByProductType.set(key, d.status);
-      }
-      if (d.status === "APPROVED" && d.type === "EXCESS") {
-        const prev = approvedOveragesByProduct.get(d.productId) ?? 0;
-        approvedOveragesByProduct.set(
-          d.productId,
-          Math.max(prev, decimalToNumber(d.actualQty)),
-        );
+      if (!latestByProductType.has(key)) {
+        latestByProductType.set(key, {
+          status: d.status,
+          actualQty: decimalToNumber(d.actualQty),
+        });
       }
     }
 
@@ -694,37 +692,69 @@ export async function confirmGrn(
           "Lokasi karantina wajib ditetapkan untuk memposting barang berstatus QUARANTINE.",
         );
       }
+
+      const latestExcess = latestByProductType.get(`${item.productId}:EXCESS`);
       if (receivedTotal > expected) {
-        const approvedMax = approvedOveragesByProduct.get(item.productId);
-        if (approvedMax === undefined || receivedTotal > approvedMax) {
+        if (!latestExcess || latestExcess.status !== "APPROVED") {
           throw validationError(
             `Jumlah diterima (${receivedTotal}) melebihi jumlah diharapkan (${expected}). Laporkan dan dapatkan persetujuan selisih EXCESS (kelebihan) terlebih dahulu sebelum konfirmasi GRN.`,
           );
         }
+        if (Math.abs(receivedTotal - latestExcess.actualQty) > 0.000001) {
+          throw validationError(
+            `Jumlah diterima (${receivedTotal}) tidak sesuai dengan jumlah selisih EXCESS yang disetujui manajer (${latestExcess.actualQty}). Sesuaikan jumlah diterima menjadi ${latestExcess.actualQty} atau ajukan laporan selisih baru.`,
+          );
+        }
+      } else if (
+        latestExcess?.status === "APPROVED" &&
+        Math.abs(receivedTotal - latestExcess.actualQty) > 0.000001
+      ) {
+        throw validationError(
+          `Selisih EXCESS telah disetujui manajer sebesar ${latestExcess.actualQty}, namun jumlah diterima saat ini ${receivedTotal}. Sesuaikan jumlah diterima menjadi ${latestExcess.actualQty} atau ajukan laporan selisih baru.`,
+        );
+      }
+
+      const latestShortage = latestByProductType.get(
+        `${item.productId}:SHORTAGE`,
+      );
+      if (
+        latestShortage?.status === "APPROVED" &&
+        Math.abs(receivedTotal - latestShortage.actualQty) > 0.000001
+      ) {
+        throw validationError(
+          `Jumlah diterima (${receivedTotal}) tidak sesuai dengan jumlah selisih SHORTAGE yang disetujui manajer (${latestShortage.actualQty}). Sesuaikan jumlah diterima menjadi ${latestShortage.actualQty} atau ajukan laporan selisih baru.`,
+        );
       }
       if (
-        latestDecisionByProductType.get(`${item.productId}:SHORTAGE`) ===
-          "REJECTED" &&
+        latestShortage?.status === "REJECTED" &&
         receivedTotal < expected
       ) {
         throw validationError(
           "Laporan selisih SHORTAGE untuk produk ini ditolak oleh manajer. Hitung ulang dan lengkapi jumlah diterima sesuai harapan, atau ajukan laporan selisih baru yang disetujui sebelum konfirmasi GRN.",
         );
       }
+
+      const latestDamaged = latestByProductType.get(
+        `${item.productId}:DAMAGED`,
+      );
       if (
-        latestDecisionByProductType.get(`${item.productId}:DAMAGED`) ===
-          "REJECTED" &&
-        qrt > 0
+        latestDamaged?.status === "APPROVED" &&
+        Math.abs(qrt - latestDamaged.actualQty) > 0.000001
       ) {
+        throw validationError(
+          `Jumlah karantina/rusak (${qrt}) tidak sesuai dengan jumlah selisih DAMAGED yang disetujui manajer (${latestDamaged.actualQty}). Sesuaikan jumlah karantina menjadi ${latestDamaged.actualQty} atau ajukan laporan selisih baru.`,
+        );
+      }
+      if (latestDamaged?.status === "REJECTED" && qrt > 0) {
         throw validationError(
           "Laporan selisih DAMAGED untuk produk ini ditolak oleh manajer. Koreksi jumlah karantina menjadi 0 atau ajukan laporan selisih baru yang disetujui sebelum konfirmasi GRN.",
         );
       }
-      if (
-        latestDecisionByProductType.get(`${item.productId}:WRONG_ITEM`) ===
-          "REJECTED" &&
-        receivedTotal > 0
-      ) {
+
+      const latestWrongItem = latestByProductType.get(
+        `${item.productId}:WRONG_ITEM`,
+      );
+      if (latestWrongItem?.status === "REJECTED" && receivedTotal > 0) {
         throw validationError(
           "Laporan selisih WRONG_ITEM untuk produk ini ditolak oleh manajer. Koreksi jumlah diterima menjadi 0 atau ajukan laporan selisih baru yang disetujui sebelum konfirmasi GRN.",
         );

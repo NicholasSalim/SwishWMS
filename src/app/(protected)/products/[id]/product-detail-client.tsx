@@ -366,7 +366,7 @@ export function ProductDetailClient({
             <span>{messages.products.backToProducts}</span>
           </Link>
           {loading ? (
-            <Skeleton className="h-7 w-64" />
+            <Skeleton className="h-7 w-48 max-w-full sm:w-64" />
           ) : product ? (
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold tracking-tight">
@@ -395,7 +395,7 @@ export function ProductDetailClient({
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       {loading ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card className="p-6">
             <Skeleton className="h-40 w-full" />
           </Card>
@@ -404,7 +404,7 @@ export function ProductDetailClient({
           </Card>
         </div>
       ) : product ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* UoM Conversions */}
           <Card className="h-fit">
             <CardHeader className="pb-4">
@@ -450,7 +450,7 @@ export function ProductDetailClient({
                   onSubmit={handleAddUom}
                   className="space-y-3 border-t border-border pt-4"
                 >
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="uomCode">
                         {messages.products.uomCodeLabel}
@@ -491,7 +491,7 @@ export function ProductDetailClient({
 
           {/* Barcodes & Printable Labels */}
           <Card className="h-fit">
-            <CardHeader className="flex flex-row items-center justify-between pb-4">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-4">
               <CardTitle className="text-base">
                 {messages.products.barcodeSectionTitle}
               </CardTitle>
@@ -585,7 +585,7 @@ export function ProductDetailClient({
                       onChange={(e) => setBarcodeCode(e.target.value)}
                     />
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="barcodeType">
                         {messages.products.barcodeTypeLabel}

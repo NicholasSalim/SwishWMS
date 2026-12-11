@@ -124,7 +124,7 @@ export function TransfersClient({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-[240px] flex-1">
+        <div className="w-full min-w-0 sm:w-auto sm:min-w-[240px] sm:flex-1">
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -137,7 +137,7 @@ export function TransfersClient({
           value={warehouseFilter}
           onChange={(e) => setWarehouseFilter(e.target.value)}
           aria-label={messages.inventory.filterWarehouseAria}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
         >
           <option value="">{messages.inventory.allWarehouses}</option>
           {warehouses.map((wh) => (
@@ -151,7 +151,7 @@ export function TransfersClient({
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           aria-label={messages.inventoryControl.trfColStatus}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
         >
           <option value="">{messages.inventory.allStatuses}</option>
           {TRANSFER_STATUS_VALUES.map((st) => (

@@ -207,7 +207,7 @@ export function PoDetailClient({
 
       {error ? <Alert variant="error">{error}</Alert> : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="p-4 text-sm">
             <p className="text-xs text-muted-foreground">

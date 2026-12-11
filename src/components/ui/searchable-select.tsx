@@ -11,6 +11,8 @@ export interface SearchableSelectOption {
   sublabel?: string;
   /** Extra space-separated searchable terms (e.g., codes, SKUs, supplier names). */
   keywords?: string;
+  /** When true, the option is visible in the dropdown but cannot be selected. */
+  disabled?: boolean;
 }
 
 interface SearchableSelectProps {
@@ -62,8 +64,9 @@ export function SearchableSelect({
   }, [options, query]);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [query, open]);
+    const firstEnabled = filtered.findIndex((opt) => !opt.disabled);
+    setActiveIndex(firstEnabled >= 0 ? firstEnabled : 0);
+  }, [filtered, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -97,6 +100,7 @@ export function SearchableSelect({
   }, [open]);
 
   function selectOption(opt: SearchableSelectOption) {
+    if (opt.disabled) return;
     onChange(opt.value);
     setOpen(false);
     setQuery("");
@@ -105,23 +109,31 @@ export function SearchableSelect({
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIndex((prev) =>
-        filtered.length === 0 ? 0 : Math.min(filtered.length - 1, prev + 1),
-      );
+      setActiveIndex((prev) => {
+        for (let i = prev + 1; i < filtered.length; i += 1) {
+          if (!filtered[i]?.disabled) return i;
+        }
+        return prev;
+      });
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex((prev) => Math.max(0, prev - 1));
+      setActiveIndex((prev) => {
+        for (let i = prev - 1; i >= 0; i -= 1) {
+          if (!filtered[i]?.disabled) return i;
+        }
+        return prev;
+      });
     } else if (event.key === "Enter") {
       event.preventDefault();
       const target = filtered[activeIndex];
-      if (target) {
+      if (target && !target.disabled) {
         selectOption(target);
       }
     }
   }
 
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
+    <div ref={containerRef} className={cn("relative w-full min-w-0", className)}>
       <button
         id={id}
         type="button"
@@ -131,7 +143,7 @@ export function SearchableSelect({
         aria-label={ariaLabel}
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
-          "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-input-bg px-3 text-left text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
+          "flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-input-bg px-3 text-left text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
         )}
       >
         <span className="min-w-0 flex-1 truncate">
@@ -178,20 +190,26 @@ export function SearchableSelect({
             ) : (
               filtered.map((opt, idx) => {
                 const isSelected = opt.value === value;
-                const isHighlighted = idx === activeIndex;
+                const isHighlighted = idx === activeIndex && !opt.disabled;
                 return (
                   <button
                     key={opt.value}
                     type="button"
                     role="option"
+                    disabled={opt.disabled}
+                    aria-disabled={opt.disabled ? true : undefined}
                     aria-selected={isSelected}
-                    onMouseEnter={() => setActiveIndex(idx)}
+                    onMouseEnter={() => {
+                      if (!opt.disabled) setActiveIndex(idx);
+                    }}
                     onClick={() => selectOption(opt)}
                     className={cn(
-                      "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer",
-                      isHighlighted
-                        ? "bg-accent text-foreground"
-                        : "text-foreground hover:bg-accent/70",
+                      "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors",
+                      opt.disabled
+                        ? "cursor-not-allowed opacity-50 text-muted-foreground"
+                        : isHighlighted
+                          ? "cursor-pointer bg-accent text-foreground"
+                          : "cursor-pointer text-foreground hover:bg-accent/70",
                     )}
                   >
                     <div className="min-w-0 flex-1">

@@ -675,6 +675,19 @@
     tabDeliveryOrders: "Delivery Order",
     tabPicking: "Picking",
     tabPacking: "Cek & Kemas",
+    packQueueTitle: "Antrean Cek & Kemas",
+    packQueueSubtitle:
+      "Verifikasi barang hasil picking, buat paket pengiriman, dan selesaikan pengemasan sebelum dispatch.",
+    packQueueEmpty:
+      "Tidak ada Delivery Order yang menunggu pengecekan atau pengemasan.",
+    packQueueLoadError: "Gagal memuat antrean cek & kemas.",
+    packOpenStationButton: "Buka Stasiun Cek & Kemas",
+    packBackToQueue: "Kembali ke Antrean Cek & Kemas",
+    packViewDoOverview: "Lihat Ringkasan DO",
+    packNoActionableNotice:
+      "Delivery Order ini belum atau sudah selesai melewati tahap cek & kemas.",
+    wholeUnitQtyError:
+      "Jumlah untuk {sku} ({uom}) harus berupa bilangan bulat.",
     tabDispatch: "Pengiriman",
     soTitle: "Sales Order",
     soSubtitle: "Kelola pesanan penjualan, validasi stok, dan reservasi persediaan.",
@@ -710,6 +723,12 @@
     soAddItem: "Tambah Produk",
     soRemoveItem: "Hapus",
     soFieldProduct: "Produk",
+    soAvailableStockLabel: "Stok tersedia",
+    soOutOfStockLabel: "Stok habis (0)",
+    soNoAvailableStockError:
+      "Pilih produk yang memiliki stok tersedia di gudang ini.",
+    soExceedsStockError:
+      "Jumlah pesanan {sku} ({requested} {uom}) melebihi stok tersedia ({available} {uom}).",
     soFieldUom: "Satuan",
     soFieldQty: "Jumlah",
     soFieldUnitPrice: "Harga Satuan (Opsional)",
@@ -869,6 +888,9 @@
     shipNoEligibleDo: "Belum ada Delivery Order berstatus PACKED yang menunggu pengiriman.",
     shipSubmitCreate: "Buat Pengiriman & Generate Surat Jalan",
     shipVerifySectionTitle: "Verifikasi Paket Sebelum Pemuatan",
+    shipScanPackageLabel: "Pindai atau masukkan kode barcode paket (PKG-...)",
+    shipPackageAlreadyVerified: "Paket {code} sudah terverifikasi sebelumnya.",
+    packPrintSingleLabel: "Cetak Label",
     shipVerifyPlaceholder: "Pindai atau ketik kode paket (PKG-...)...",
     shipVerifyButton: "Verifikasi Paket",
     shipVerifiedBadge: "Terverifikasi",
@@ -982,6 +1004,10 @@
     cntApproveButton: "Setujui Stock Opname",
     cntApproveConfirm: "Setujui {code}? Jika terdapat selisih, permintaan penyesuaian stok akan dibuat otomatis untuk persetujuan terpisah.",
     cntScanLabel: "Pindai Barcode Produk / Lokasi",
+    cntScanNotInCount: "{label} tidak ditemukan pada sesi stock opname ini.",
+    cntScanMatchedMultiple: "Ditemukan {count} baris yang cocok untuk {label}.",
+    cntScanMatchedSingle: "Fokus ke baris {label}.",
+    cntScanClearFilter: "Tampilkan Semua",
     cntColCounted: "Hitungan",
     cntColRecount: "Hitung Ulang",
     cntColVariance: "Selisih",

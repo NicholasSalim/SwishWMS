@@ -187,7 +187,7 @@ export function NewDoClient({
           {error ? <Alert variant="error">{error}</Alert> : null}
 
           <Card>
-            <CardContent className="grid gap-4 p-5 md:grid-cols-2">
+            <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{messages.outbound.doFieldSalesOrder}</Label>
                 <SearchableSelect
