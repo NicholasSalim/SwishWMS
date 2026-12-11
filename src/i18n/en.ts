@@ -28,6 +28,11 @@ export const enMessages = {
     noOptionsFound: "No matching options found.",
     confirmTitle: "Confirm Action",
     confirmButton: "Confirm",
+    notFoundTitle: "Page Not Found",
+    notFoundDescription:
+      "The page or record you are looking for does not exist or has been moved.",
+    notFoundBackHome: "Back to Home",
+    notFoundGoBack: "Go Back",
   },
   nav: {
     dashboard: "Dashboard",

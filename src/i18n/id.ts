@@ -30,6 +30,11 @@ export const idMessages = {
     noOptionsFound: "Tidak ada hasil yang cocok.",
     confirmTitle: "Konfirmasi Tindakan",
     confirmButton: "Konfirmasi",
+    notFoundTitle: "Halaman Tidak Ditemukan",
+    notFoundDescription:
+      "Halaman atau data yang Anda cari tidak tersedia atau telah dipindahkan.",
+    notFoundBackHome: "Kembali ke Beranda",
+    notFoundGoBack: "Halaman Sebelumnya",
   },
   nav: {
     dashboard: "Dashboard",
