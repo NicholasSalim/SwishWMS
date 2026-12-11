@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "inventory_balances_warehouse_id_location_id_product_id_status_k" RENAME TO "inventory_balances_warehouse_id_location_id_product_id_stat_key";

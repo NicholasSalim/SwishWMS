@@ -269,9 +269,11 @@ export async function createStockCount(
       : {}),
   };
 
+  const MAX_STOCK_COUNT_ITEMS = 2000;
   const balances = await db.inventoryBalance.findMany({
     where: balanceWhere,
     orderBy: [{ location: { code: "asc" } }, { product: { sku: "asc" } }],
+    take: MAX_STOCK_COUNT_ITEMS + 1,
     select: {
       locationId: true,
       productId: true,
@@ -279,6 +281,12 @@ export async function createStockCount(
       qtyOnHand: true,
     },
   });
+
+  if (balances.length > MAX_STOCK_COUNT_ITEMS) {
+    throw validationError(
+      `Jumlah baris saldo melebihi batas maksimum (${MAX_STOCK_COUNT_ITEMS}) per sesi stock opname. Gunakan filter lokasi atau produk (Cycle Count).`,
+    );
+  }
 
   if (balances.length === 0) {
     throw validationError(

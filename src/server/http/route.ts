@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import {
+  AppError,
   forbiddenError,
   serializeError,
   unauthorizedError,
@@ -97,14 +98,17 @@ export async function clearSessionCookie() {
   );
 }
 
+const MAX_JSON_BODY_BYTES = 512 * 1024; // 512 KiB
+
 /**
  * Defense-in-depth CSRF check for cookie-authenticated mutations:
- * when a browser sends an Origin header, ensure it matches the request's Host.
+ * rejects cross-site Sec-Fetch-Site headers and verifies Origin (or Referer
+ * fallback when Origin is absent) against the request host.
  */
 export function assertSameOrigin(request: Request): void {
-  const origin = request.headers.get("origin");
-  if (!origin) {
-    return;
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    throw validationError("Permintaan lintas-origin tidak diizinkan.");
   }
 
   const rawHost =
@@ -114,25 +118,71 @@ export function assertSameOrigin(request: Request): void {
     return;
   }
 
-  let originHost: string;
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    throw validationError("Header Origin permintaan tidak valid.");
+  const origin = request.headers.get("origin");
+  if (origin) {
+    let originHost: string;
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      throw validationError("Header Origin permintaan tidak valid.");
+    }
+
+    if (originHost.toLowerCase() !== host.toLowerCase()) {
+      throw validationError("Permintaan lintas-origin tidak diizinkan.");
+    }
+    return;
   }
 
-  if (originHost.toLowerCase() !== host.toLowerCase()) {
-    throw validationError("Permintaan lintas-origin tidak diizinkan.");
+  const referer = request.headers.get("referer");
+  if (referer) {
+    let refererHost: string;
+    try {
+      refererHost = new URL(referer).host;
+    } catch {
+      throw validationError("Header Referer permintaan tidak valid.");
+    }
+
+    if (refererHost.toLowerCase() !== host.toLowerCase()) {
+      throw validationError("Permintaan lintas-origin tidak diizinkan.");
+    }
   }
 }
 
 export async function parseJsonBody<T>(
   request: Request,
   schema: { parse: (data: unknown) => T },
+  maxBytes: number = MAX_JSON_BODY_BYTES,
 ): Promise<T> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength) {
+    const parsedLength = Number.parseInt(contentLength, 10);
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      throw new AppError(
+        "PAYLOAD_TOO_LARGE",
+        "Ukuran payload permintaan melebihi batas maksimum.",
+        413,
+      );
+    }
+  }
+
+  let rawText: string;
+  try {
+    rawText = await request.text();
+  } catch {
+    throw validationError("Format JSON permintaan tidak valid.");
+  }
+
+  if (Buffer.byteLength(rawText, "utf8") > maxBytes) {
+    throw new AppError(
+      "PAYLOAD_TOO_LARGE",
+      "Ukuran payload permintaan melebihi batas maksimum.",
+      413,
+    );
+  }
+
   let raw: unknown;
   try {
-    raw = await request.json();
+    raw = JSON.parse(rawText);
   } catch {
     throw validationError("Format JSON permintaan tidak valid.");
   }
@@ -172,6 +222,20 @@ export async function handleApiRoute(
     }
     const response = NextResponse.json(body, { status });
     response.headers.set("X-Request-Id", requestId);
+    if (
+      status === 429 &&
+      body.error.details &&
+      typeof body.error.details === "object" &&
+      "retryAfterSeconds" in body.error.details
+    ) {
+      const retryAfter = Number(
+        (body.error.details as { retryAfterSeconds?: unknown })
+          .retryAfterSeconds,
+      );
+      if (Number.isFinite(retryAfter) && retryAfter > 0) {
+        response.headers.set("Retry-After", String(Math.ceil(retryAfter)));
+      }
+    }
     return response;
   }
 }

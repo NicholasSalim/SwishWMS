@@ -50,31 +50,40 @@ export function AccountSettingsClient({
   const [sessionError, setSessionError] = useState<string | null>(null);
   const { busyKey: revokingId, runFor: runRevoke } = useKeyedSubmitLock();
 
-  const loadSessions = useCallback(async () => {
-    setSessionsLoading(true);
-    setSessionError(null);
-    try {
-      const response = await fetch("/api/v1/auth/sessions");
-      const payload = (await response.json()) as {
-        sessions?: SessionItem[];
-        error?: { message?: string };
-      };
-      if (!response.ok) {
-        setSessionError(
-          payload.error?.message ?? messages.common.networkError,
-        );
-        return;
+  const loadSessions = useCallback(
+    async (signal?: AbortSignal) => {
+      setSessionsLoading(true);
+      setSessionError(null);
+      try {
+        const response = await fetch("/api/v1/auth/sessions", { signal });
+        const payload = (await response.json()) as {
+          sessions?: SessionItem[];
+          error?: { message?: string };
+        };
+        if (signal?.aborted) return;
+        if (!response.ok) {
+          setSessionError(
+            payload.error?.message ?? messages.common.networkError,
+          );
+          return;
+        }
+        setSessions(payload.sessions ?? []);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setSessionError(messages.common.networkError);
+      } finally {
+        if (!signal?.aborted) {
+          setSessionsLoading(false);
+        }
       }
-      setSessions(payload.sessions ?? []);
-    } catch {
-      setSessionError(messages.common.networkError);
-    } finally {
-      setSessionsLoading(false);
-    }
-  }, [messages.common.networkError]);
+    },
+    [messages.common.networkError],
+  );
 
   useEffect(() => {
-    void loadSessions();
+    const controller = new AbortController();
+    void loadSessions(controller.signal);
+    return () => controller.abort();
   }, [loadSessions]);
 
   async function handlePasswordSubmit(event: React.FormEvent<HTMLFormElement>) {

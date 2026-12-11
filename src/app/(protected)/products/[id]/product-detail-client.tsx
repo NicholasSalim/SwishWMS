@@ -88,32 +88,41 @@ export function ProductDetailClient({
   const { submitting: generatingBarcode, run: runGenerateBarcode } =
     useSubmitLock();
 
-  const loadProduct = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/products/${productId}`);
-      const json = (await res.json()) as {
-        product?: ProductDetail;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.product) {
-        setError(
-          json.error?.message ?? messagesRef.current.products.loadError,
-        );
-        return;
+  const loadProduct = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/v1/products/${productId}`, { signal });
+        const json = (await res.json()) as {
+          product?: ProductDetail;
+          error?: { message?: string };
+        };
+        if (signal?.aborted) return;
+        if (!res.ok || !json.product) {
+          setError(
+            json.error?.message ?? messagesRef.current.products.loadError,
+          );
+          return;
+        }
+        setProduct(json.product);
+        setBarcodeUom(json.product.baseUom);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(messagesRef.current.common.networkError);
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-      setProduct(json.product);
-      setBarcodeUom(json.product.baseUom);
-    } catch {
-      setError(messagesRef.current.common.networkError);
-    } finally {
-      setLoading(false);
-    }
-  }, [productId]);
+    },
+    [productId],
+  );
 
   useEffect(() => {
-    void loadProduct();
+    const controller = new AbortController();
+    void loadProduct(controller.signal);
+    return () => controller.abort();
   }, [loadProduct]);
 
   async function handleAddUom(event: React.FormEvent<HTMLFormElement>) {

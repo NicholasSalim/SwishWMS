@@ -69,6 +69,13 @@ export function ReturnDetailClient({
     >
   >({});
 
+  const allowedDispositions: readonly ReturnDispositionValue[] =
+    ret.type === "SUPPLIER_RETURN"
+      ? (["SUPPLIER_RETURN", "DISPOSAL"] as const)
+      : RETURN_DISPOSITION_VALUES;
+  const defaultDisposition: ReturnDispositionValue =
+    ret.type === "SUPPLIER_RETURN" ? "SUPPLIER_RETURN" : "QUARANTINE";
+
   useEffect(() => {
     const map: Record<
       string,
@@ -80,13 +87,13 @@ export function ReturnDetailClient({
     > = {};
     for (const it of ret.items) {
       map[it.id] = {
-        disposition: it.disposition ?? "QUARANTINE",
+        disposition: it.disposition ?? defaultDisposition,
         targetLocationId: it.targetLocation?.id ?? ret.receivingLocation.id,
         inspectionNote: it.inspectionNote ?? "",
       };
     }
     setDispositions(map);
-  }, [ret.items, ret.receivingLocation.id]);
+  }, [ret.items, ret.receivingLocation.id, defaultDisposition]);
 
   async function postEndpoint(
     endpoint: string,
@@ -132,7 +139,7 @@ export function ReturnDetailClient({
       const cfg = dispositions[it.id];
       return {
         itemId: it.id,
-        disposition: cfg?.disposition ?? "QUARANTINE",
+        disposition: cfg?.disposition ?? defaultDisposition,
         targetLocationId: cfg?.targetLocationId || null,
         inspectionNote: cfg?.inspectionNote?.trim() || null,
       };
@@ -234,7 +241,7 @@ export function ReturnDetailClient({
           <form onSubmit={handleSaveInspection} className="space-y-4">
             {ret.items.map((it) => {
               const cfg = dispositions[it.id] ?? {
-                disposition: "QUARANTINE" as ReturnDispositionValue,
+                disposition: defaultDisposition,
                 targetLocationId: ret.receivingLocation.id,
                 inspectionNote: "",
               };
@@ -274,7 +281,7 @@ export function ReturnDetailClient({
                         }
                         className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
                       >
-                        {RETURN_DISPOSITION_VALUES.map((d) => (
+                        {allowedDispositions.map((d) => (
                           <option key={d} value={d}>
                             {messages.inventoryControl.retDispositionLabels[d]}
                           </option>

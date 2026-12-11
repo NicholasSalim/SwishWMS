@@ -14,7 +14,7 @@ const strongPasswordSchema = z.string().superRefine((password, ctx) => {
   if (!result.valid) {
     for (const message of result.errors) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message,
       });
     }

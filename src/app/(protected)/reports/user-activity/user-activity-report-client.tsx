@@ -56,7 +56,8 @@ export function UserActivityReportClient({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchReport = useCallback(async () => {
+  const fetchReport = useCallback(
+    async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
@@ -70,8 +71,10 @@ export function UserActivityReportClient({
 
       const res = await fetch(
         `/api/v1/reports/user-activity?${params.toString()}`,
+        { signal },
       );
       const json = await res.json();
+      if (signal?.aborted) return;
       if (!res.ok) {
         setError(
           json.error?.message ??
@@ -81,10 +84,13 @@ export function UserActivityReportClient({
         return;
       }
       setData(json as UserActivityPayload);
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError(messages.common.networkError);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, [
     page,
@@ -97,7 +103,9 @@ export function UserActivityReportClient({
   ]);
 
   useEffect(() => {
-    void fetchReport();
+    const controller = new AbortController();
+    void fetchReport(controller.signal);
+    return () => controller.abort();
   }, [fetchReport]);
 
   useEffect(() => {

@@ -1,8 +1,39 @@
 import { NextResponse } from "next/server";
+import { rateLimitedError } from "@/lib/errors";
 import { probeDatabase } from "@/server/health/probe";
-import { handleApiRoute } from "@/server/http/route";
+import { extractRequestMeta, handleApiRoute } from "@/server/http/route";
 
 export const dynamic = "force-dynamic";
+
+// Lightweight bounded per-instance rate limiter for ?deep=true so health probes
+// never depend on DB availability or consume extra DB connections.
+const DEEP_HEALTH_WINDOW_MS = 60_000;
+const DEEP_HEALTH_MAX_REQUESTS = 30;
+const DEEP_HEALTH_MAX_BUCKETS = 500;
+const deepHealthBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkDeepHealthRateLimit(ip: string): void {
+  const now = Date.now();
+  const existing = deepHealthBuckets.get(ip);
+  if (!existing || existing.resetAt <= now) {
+    if (deepHealthBuckets.size >= DEEP_HEALTH_MAX_BUCKETS) {
+      deepHealthBuckets.clear();
+    }
+    deepHealthBuckets.set(ip, { count: 1, resetAt: now + DEEP_HEALTH_WINDOW_MS });
+    return;
+  }
+  existing.count += 1;
+  if (existing.count > DEEP_HEALTH_MAX_REQUESTS) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((existing.resetAt - now) / 1000),
+    );
+    throw rateLimitedError(
+      "Terlalu banyak permintaan pemeriksaan kesehatan.",
+      retryAfterSeconds,
+    );
+  }
+}
 
 export async function GET(request: Request) {
   return handleApiRoute(async () => {
@@ -19,6 +50,9 @@ export async function GET(request: Request) {
         { status: 200 },
       );
     }
+
+    const meta = extractRequestMeta(request);
+    checkDeepHealthRateLimit(meta.ipAddress);
 
     const probe = await probeDatabase();
     if (!probe.ok) {

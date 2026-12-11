@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { getMessages, type AppMessages, type Locale } from "@/i18n/id";
+import { idMessages, type AppMessages, type Locale } from "@/i18n/id";
 
 export type ThemeMode = "dark" | "light";
 
@@ -35,6 +35,7 @@ export function AppPreferencesProvider({
 }) {
   const [theme, setThemeState] = useState<ThemeMode>("dark");
   const [locale, setLocaleState] = useState<Locale>("id");
+  const [enDict, setEnDict] = useState<AppMessages | null>(null);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -47,6 +48,21 @@ export function AppPreferencesProvider({
     document.documentElement.lang = initialLocale;
     setLocaleState(initialLocale);
   }, []);
+
+  useEffect(() => {
+    if (locale !== "en" || enDict) {
+      return;
+    }
+    let cancelled = false;
+    void import("@/i18n/en").then((mod) => {
+      if (!cancelled) {
+        setEnDict(mod.enMessages);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, enDict]);
 
   const setTheme = useCallback((next: ThemeMode) => {
     document.documentElement.classList.toggle("dark", next === "dark");
@@ -76,9 +92,9 @@ export function AppPreferencesProvider({
       toggleTheme,
       locale,
       setLocale,
-      messages: getMessages(locale),
+      messages: locale === "en" && enDict ? enDict : idMessages,
     }),
-    [theme, setTheme, toggleTheme, locale, setLocale],
+    [theme, setTheme, toggleTheme, locale, setLocale, enDict],
   );
 
   return (
