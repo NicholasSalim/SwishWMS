@@ -196,7 +196,7 @@ export function InventoryBalancesClient({
       <InventoryTabs active="balances" />
 
       {/* Summary KPI cards */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
           {
             label: messages.inventory.summaryOnHand,
@@ -255,7 +255,7 @@ export function InventoryBalancesClient({
             aria-label={messages.inventory.filterWarehouseAria}
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">{messages.inventory.allWarehouses}</option>
             {warehouses.map((wh) => (
@@ -270,7 +270,7 @@ export function InventoryBalancesClient({
           aria-label={messages.inventory.filterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">{messages.inventory.allStatuses}</option>
           {STOCK_STATUS_VALUES.map((st) => (

@@ -102,7 +102,7 @@ export const createInboundDeliverySchema = z.object({
   supplierDeliveryNote: z.string().trim().max(100).optional().nullable(),
   carrierName: z.string().trim().max(120).optional().nullable(),
   vehicleNumber: z.string().trim().max(40).optional().nullable(),
-  status: z.enum(["SCHEDULED", "ARRIVED"]).default("ARRIVED"),
+  status: z.enum(["SCHEDULED", "ARRIVED"]).default("SCHEDULED"),
   arrivedAt: optionalDateStringSchema.optional(),
   notes: z.string().trim().max(500).optional().nullable(),
 });

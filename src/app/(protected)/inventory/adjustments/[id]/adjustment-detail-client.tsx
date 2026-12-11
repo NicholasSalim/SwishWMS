@@ -174,7 +174,7 @@ export function AdjustmentDetailClient({
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder={messages.inventoryControl.adjRejectReasonPlaceholder}
-              className="min-w-[240px] flex-1"
+              className="w-full min-w-0 sm:w-auto sm:min-w-[240px] sm:flex-1"
             />
             <Button
               variant="destructive"
@@ -250,7 +250,7 @@ export function AdjustmentDetailClient({
       </Card>
 
       <Card>
-        <CardContent className="grid gap-2 p-4 text-xs text-muted-foreground md:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-2 p-4 text-xs text-muted-foreground md:grid-cols-3">
           <div>
             {messages.inventoryControl.adjColRequester}: {adj.requestedBy.fullName} (
             {adj.requestedBy.employeeCode}) · {formatDateTimeId(adj.createdAt)}

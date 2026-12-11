@@ -60,7 +60,7 @@ export function ReportTabs({ active }: { active: ReportTabKey }) {
   ];
 
   return (
-    <div className="inline-flex flex-wrap rounded-lg border border-border bg-card p-1 print:hidden">
+    <div className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1 sm:inline-flex sm:flex-wrap print:hidden">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const isActive = tab.key === active;
@@ -69,7 +69,7 @@ export function ReportTabs({ active }: { active: ReportTabKey }) {
             key={tab.key}
             href={tab.href}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+              "inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
               isActive
                 ? "bg-accent text-foreground"
                 : "text-muted-foreground hover:text-foreground",

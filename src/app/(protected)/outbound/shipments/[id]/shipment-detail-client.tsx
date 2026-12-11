@@ -10,7 +10,7 @@ import {
   ScanBarcode,
   Truck,
 } from "lucide-react";
-import { BarcodeSvg } from "@/components/barcode/barcode-svg";
+import { BarcodeScannerInput } from "@/components/barcode/barcode-scanner-input";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -86,11 +86,13 @@ interface ShipmentDetailProps {
     } | null;
   };
   canDispatch: boolean;
+  canScan: boolean;
 }
 
 export function ShipmentDetailClient({
   shipment: s,
   canDispatch,
+  canScan,
 }: ShipmentDetailProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
@@ -102,22 +104,26 @@ export function ShipmentDetailClient({
   const [podStatus, setPodStatus] = useState<PodStatusValue>("DELIVERED");
   const [recipientName, setRecipientName] = useState("");
   const [recipientTitle, setRecipientTitle] = useState("");
-  const [receivedAt, setReceivedAt] = useState(() =>
-    new Date().toISOString().slice(0, 16),
-  );
+  const [receivedAt, setReceivedAt] = useState(() => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
   const [podNotes, setPodNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
 
   const allPackagesVerified =
     s.deliveryOrder.packages.length > 0 &&
     s.deliveryOrder.packages.every((p) => p.verifiedAt !== null);
 
-  async function handleVerifyPackage(e: React.FormEvent) {
-    e.preventDefault();
-    if (!pkgCodeInput.trim()) return;
+  async function verifyPackageByCode(code: string) {
+    const trimmed = code.trim();
+    if (!trimmed) return;
 
     await runLock(async () => {
       setError(null);
+      setScanNotice(null);
       try {
         const res = await fetch(`/api/v1/shipments/${s.id}/verify-package`, {
           method: "POST",
@@ -125,7 +131,7 @@ export function ShipmentDetailClient({
             "Content-Type": "application/json",
             "Idempotency-Key": crypto.randomUUID(),
           },
-          body: JSON.stringify({ packageCode: pkgCodeInput.trim() }),
+          body: JSON.stringify({ packageCode: trimmed }),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -141,6 +147,11 @@ export function ShipmentDetailClient({
         return false;
       }
     });
+  }
+
+  async function handleVerifyPackage(e: React.FormEvent) {
+    e.preventDefault();
+    await verifyPackageByCode(pkgCodeInput);
   }
 
   async function handleDispatch() {
@@ -267,22 +278,46 @@ export function ShipmentDetailClient({
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 p-5">
-            <form onSubmit={handleVerifyPackage} className="flex gap-2">
-              <Input
-                value={pkgCodeInput}
-                onChange={(e) => setPkgCodeInput(e.target.value)}
-                placeholder={messages.outbound.shipVerifyPlaceholder}
-              />
-              <Button type="submit" disabled={busy}>
-                {messages.outbound.shipVerifyButton}
-              </Button>
-            </form>
+            {scanNotice ? <Alert variant="default">{scanNotice}</Alert> : null}
 
-            <div className="grid gap-2 md:grid-cols-2">
+            {canScan ? (
+              <BarcodeScannerInput
+                warehouseId={s.warehouse.id}
+                expectedKind="PACKAGE"
+                expectedDeliveryOrderId={s.deliveryOrder.id}
+                label={messages.outbound.shipScanPackageLabel}
+                onScanMatch={(res) => {
+                  if (res.kind !== "PACKAGE") return;
+                  if (res.package.verifiedAt) {
+                    setScanNotice(
+                      messages.outbound.shipPackageAlreadyVerified.replace(
+                        "{code}",
+                        res.package.code,
+                      ),
+                    );
+                    return;
+                  }
+                  void verifyPackageByCode(res.package.code);
+                }}
+              />
+            ) : (
+              <form onSubmit={handleVerifyPackage} className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  value={pkgCodeInput}
+                  onChange={(e) => setPkgCodeInput(e.target.value)}
+                  placeholder={messages.outbound.shipVerifyPlaceholder}
+                />
+                <Button type="submit" disabled={busy}>
+                  {messages.outbound.shipVerifyButton}
+                </Button>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               {s.deliveryOrder.packages.map((pkg) => (
                 <div
                   key={pkg.id}
-                  className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs"
                 >
                   <div>
                     <span className="font-mono font-semibold">{pkg.code}</span>
@@ -323,7 +358,6 @@ export function ShipmentDetailClient({
               ) : null}
             </div>
             <div className="flex flex-col items-end gap-1">
-              <BarcodeSvg value={s.suratJalanCode} height={48} />
               <div className="text-xs text-muted-foreground">
                 {s.dispatchedAt
                   ? formatDateTimeId(s.dispatchedAt)
@@ -332,7 +366,7 @@ export function ShipmentDetailClient({
             </div>
           </div>
 
-          <div className="grid gap-4 text-xs md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 text-xs md:grid-cols-2">
             <div className="space-y-1">
               <div className="font-semibold uppercase text-muted-foreground">
                 {messages.outbound.soColCustomer}
@@ -412,7 +446,7 @@ export function ShipmentDetailClient({
               {messages.outbound.shipPodTitle}
             </CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-3 p-5 text-sm md:grid-cols-2">
+          <CardContent className="grid grid-cols-1 gap-3 p-5 text-sm md:grid-cols-2">
             <div>
               <div className="text-xs text-muted-foreground">
                 {messages.outbound.shipPodStatus}
@@ -450,7 +484,7 @@ export function ShipmentDetailClient({
             <CardTitle className="text-base">{messages.outbound.shipPodTitle}</CardTitle>
           </CardHeader>
           <CardContent className="p-5">
-            <form onSubmit={handleRecordPod} className="grid gap-4 md:grid-cols-2">
+            <form onSubmit={handleRecordPod} className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="pod-status">{messages.outbound.shipPodStatus}</Label>
                 <select

@@ -127,97 +127,175 @@ export async function validateSessionToken(
   const db = options?.db ?? defaultPrisma;
   const tokenHash = hashToken(rawToken);
 
-  const session = await db.session.findUnique({
-    where: { tokenHash },
-    include: {
-      user: {
-        include: {
-          roles: {
-            include: {
-              role: {
-                include: {
-                  permissions: {
-                    include: { permission: true },
+  type RawSessionRow = {
+    sessionId: string;
+    expiresAt: Date;
+    lastActiveAt: Date;
+    revokedAt: Date | null;
+    userId: string;
+    employeeCode: string;
+    email: string;
+    fullName: string;
+    userStatus: string;
+    mustChangePassword: boolean;
+    roleCodes: string[];
+    permissionKeys: string[];
+    warehouseIds: string[];
+  };
+
+  let resolved: RawSessionRow | null = null;
+
+  if ("$queryRaw" in db && typeof db.$queryRaw === "function") {
+    const rows = await db.$queryRaw<RawSessionRow[]>`
+      SELECT
+        s."id" AS "sessionId",
+        s."expires_at" AS "expiresAt",
+        s."last_active_at" AS "lastActiveAt",
+        s."revoked_at" AS "revokedAt",
+        u."id" AS "userId",
+        u."employee_code" AS "employeeCode",
+        u."email" AS "email",
+        u."full_name" AS "fullName",
+        u."status"::text AS "userStatus",
+        u."must_change_password" AS "mustChangePassword",
+        COALESCE(
+          (SELECT ARRAY_AGG(DISTINCT r."code")
+           FROM "user_roles" ur
+           INNER JOIN "roles" r ON r."id" = ur."role_id"
+           WHERE ur."user_id" = u."id"),
+          ARRAY[]::text[]
+        ) AS "roleCodes",
+        COALESCE(
+          (SELECT ARRAY_AGG(DISTINCT p."key")
+           FROM "user_roles" ur
+           INNER JOIN "role_permissions" rp ON rp."role_id" = ur."role_id"
+           INNER JOIN "permissions" p ON p."id" = rp."permission_id"
+           WHERE ur."user_id" = u."id"),
+          ARRAY[]::text[]
+        ) AS "permissionKeys",
+        COALESCE(
+          (SELECT ARRAY_AGG(DISTINCT uw."warehouse_id")
+           FROM "user_warehouses" uw
+           INNER JOIN "warehouses" w ON w."id" = uw."warehouse_id"
+           WHERE uw."user_id" = u."id" AND w."is_active" = true),
+          ARRAY[]::text[]
+        ) AS "warehouseIds"
+      FROM "sessions" s
+      INNER JOIN "users" u ON u."id" = s."user_id"
+      WHERE s."token_hash" = ${tokenHash}
+      LIMIT 1
+    `;
+    resolved = rows[0] ?? null;
+  } else {
+    const session = await db.session.findUnique({
+      where: { tokenHash },
+      include: {
+        user: {
+          include: {
+            roles: {
+              include: {
+                role: {
+                  include: {
+                    permissions: {
+                      include: { permission: true },
+                    },
                   },
                 },
               },
             },
-          },
-          warehouses: {
-            include: { warehouse: { select: { id: true, isActive: true } } },
+            warehouses: {
+              include: { warehouse: { select: { id: true, isActive: true } } },
+            },
           },
         },
       },
-    },
-  });
+    });
+    if (session) {
+      const roleCodes: string[] = [];
+      const permissionKeys = new Set<string>();
+      for (const userRole of session.user.roles) {
+        roleCodes.push(userRole.role.code);
+        for (const rolePerm of userRole.role.permissions) {
+          permissionKeys.add(rolePerm.permission.key);
+        }
+      }
+      const warehouseIds: string[] = [];
+      for (const uw of session.user.warehouses) {
+        if (uw.warehouse.isActive) {
+          warehouseIds.push(uw.warehouseId);
+        }
+      }
+      resolved = {
+        sessionId: session.id,
+        expiresAt: session.expiresAt,
+        lastActiveAt: session.lastActiveAt,
+        revokedAt: session.revokedAt,
+        userId: session.user.id,
+        employeeCode: session.user.employeeCode,
+        email: session.user.email,
+        fullName: session.user.fullName,
+        userStatus: session.user.status,
+        mustChangePassword: session.user.mustChangePassword,
+        roleCodes,
+        permissionKeys: Array.from(permissionKeys),
+        warehouseIds,
+      };
+    }
+  }
 
-  if (!session) {
+  if (!resolved) {
     return null;
   }
 
-  if (session.revokedAt !== null) {
+  if (resolved.revokedAt !== null) {
     return null;
   }
 
-  if (session.expiresAt <= now) {
+  const expiresAt = new Date(resolved.expiresAt);
+  const lastActiveAt = new Date(resolved.lastActiveAt);
+
+  if (expiresAt <= now) {
     return null;
   }
 
   const inactivityDeadline = new Date(
-    session.lastActiveAt.getTime() + policy.inactivityHours * 60 * 60 * 1000,
+    lastActiveAt.getTime() + policy.inactivityHours * 60 * 60 * 1000,
   );
   if (inactivityDeadline <= now) {
     await db.session.update({
-      where: { id: session.id },
+      where: { id: resolved.sessionId },
       data: { revokedAt: now, revokedReason: "INACTIVITY_TIMEOUT" },
     });
     return null;
   }
 
-  if (session.user.status !== "ACTIVE") {
+  if (resolved.userStatus !== "ACTIVE") {
     await db.session.update({
-      where: { id: session.id },
+      where: { id: resolved.sessionId },
       data: { revokedAt: now, revokedReason: "USER_INACTIVE" },
     });
     return null;
   }
 
-  if (now.getTime() - session.lastActiveAt.getTime() >= LAST_ACTIVE_TOUCH_INTERVAL_MS) {
+  if (now.getTime() - lastActiveAt.getTime() >= LAST_ACTIVE_TOUCH_INTERVAL_MS) {
     await db.session.update({
-      where: { id: session.id },
+      where: { id: resolved.sessionId },
       data: { lastActiveAt: now },
     });
   }
 
-  const roleCodes: RoleCode[] = [];
-  const permissions = new Set<PermissionKey>();
-
-  for (const userRole of session.user.roles) {
-    roleCodes.push(userRole.role.code as RoleCode);
-    for (const rolePerm of userRole.role.permissions) {
-      permissions.add(rolePerm.permission.key as PermissionKey);
-    }
-  }
-
-  const warehouseIds = new Set<string>();
-  for (const uw of session.user.warehouses) {
-    if (uw.warehouse.isActive) {
-      warehouseIds.add(uw.warehouseId);
-    }
-  }
-
   return {
-    sessionId: session.id,
-    expiresAt: session.expiresAt,
+    sessionId: resolved.sessionId,
+    expiresAt,
     actor: {
-      userId: session.user.id,
-      employeeCode: session.user.employeeCode,
-      email: session.user.email,
-      fullName: session.user.fullName,
-      mustChangePassword: session.user.mustChangePassword,
-      roles: roleCodes,
-      permissions,
-      warehouseIds,
+      userId: resolved.userId,
+      employeeCode: resolved.employeeCode,
+      email: resolved.email,
+      fullName: resolved.fullName,
+      mustChangePassword: resolved.mustChangePassword,
+      roles: (resolved.roleCodes ?? []) as RoleCode[],
+      permissions: new Set((resolved.permissionKeys ?? []) as PermissionKey[]),
+      warehouseIds: new Set(resolved.warehouseIds ?? []),
     },
   };
 }

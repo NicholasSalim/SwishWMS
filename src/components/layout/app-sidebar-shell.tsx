@@ -412,7 +412,7 @@ export function AppSidebarShell({
                   {openSubmenu === "theme" ? (
                     <div
                       role="menu"
-                      className="absolute top-0 left-full z-50 ml-1.5 w-40 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+                      className="mt-1 space-y-0.5 rounded-md border border-border/60 bg-muted/40 p-1 text-popover-foreground md:absolute md:top-0 md:left-full md:z-50 md:mt-0 md:ml-1.5 md:w-40 md:rounded-lg md:border-border md:bg-popover md:shadow-lg"
                     >
                       <button
                         type="button"
@@ -478,7 +478,7 @@ export function AppSidebarShell({
                   {openSubmenu === "language" ? (
                     <div
                       role="menu"
-                      className="absolute top-0 left-full z-50 ml-1.5 w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+                      className="mt-1 space-y-0.5 rounded-md border border-border/60 bg-muted/40 p-1 text-popover-foreground md:absolute md:top-0 md:left-full md:z-50 md:mt-0 md:ml-1.5 md:w-44 md:rounded-lg md:border-border md:bg-popover md:shadow-lg"
                     >
                       <button
                         type="button"

@@ -298,7 +298,7 @@ export function EmployeesClient({
           aria-label={messages.employees.filterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
           <option value="">{messages.employees.allStatuses}</option>
           <option value="ACTIVE">{messages.employees.statusActive}</option>

@@ -176,7 +176,7 @@ export function InventoryMovementsClient({
             aria-label={messages.inventory.filterWarehouseAria}
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">{messages.inventory.allWarehouses}</option>
             {warehouses.map((wh) => (
@@ -191,7 +191,7 @@ export function InventoryMovementsClient({
           aria-label={messages.inventory.filterMovementTypeAria}
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">{messages.inventory.allMovementTypes}</option>
           {MOVEMENT_TYPE_VALUES.map((mt) => (
@@ -205,7 +205,7 @@ export function InventoryMovementsClient({
           aria-label={messages.inventory.filterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">{messages.inventory.allStatuses}</option>
           {STOCK_STATUS_VALUES.map((st) => (

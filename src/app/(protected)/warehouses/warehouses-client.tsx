@@ -201,7 +201,7 @@ export function WarehousesClient({ canManage }: { canManage: boolean }) {
           aria-label={messages.warehouses.filterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
           <option value="">{messages.warehouses.allStatuses}</option>
           <option value="true">{messages.warehouses.statusActive}</option>

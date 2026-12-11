@@ -37,7 +37,7 @@ export function NewDeliveryClient({
     "";
 
   const [purchaseOrderId, setPurchaseOrderId] = useState(defaultPoId);
-  const [status, setStatus] = useState<"ARRIVED" | "SCHEDULED">("ARRIVED");
+  const [status, setStatus] = useState<"SCHEDULED" | "ARRIVED">("SCHEDULED");
   const [supplierDeliveryNote, setSupplierDeliveryNote] = useState("");
   const [carrierName, setCarrierName] = useState("");
   const [vehicleNumber, setVehicleNumber] = useState("");
@@ -117,7 +117,7 @@ export function NewDeliveryClient({
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
           <Card>
-            <CardContent className="grid gap-4 p-6 sm:grid-cols-2">
+            <CardContent className="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="purchaseOrderId">
                   {messages.inbound.delFieldPo}
@@ -137,15 +137,15 @@ export function NewDeliveryClient({
                   id="status"
                   value={status}
                   onChange={(e) =>
-                    setStatus(e.target.value as "ARRIVED" | "SCHEDULED")
+                    setStatus(e.target.value as "SCHEDULED" | "ARRIVED")
                   }
                   className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <option value="ARRIVED">
-                    {messages.inbound.delStatusLabels.ARRIVED}
-                  </option>
                   <option value="SCHEDULED">
                     {messages.inbound.delStatusLabels.SCHEDULED}
+                  </option>
+                  <option value="ARRIVED">
+                    {messages.inbound.delStatusLabels.ARRIVED}
                   </option>
                 </select>
               </div>

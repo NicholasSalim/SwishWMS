@@ -87,7 +87,11 @@ export async function listDeliveryOrders(
   const where: Prisma.DeliveryOrderWhereInput = {
     warehouseId: { in: allowedWarehouseIds },
     ...(query.salesOrderId ? { salesOrderId: query.salesOrderId } : {}),
-    ...(query.status ? { status: query.status } : {}),
+    ...(query.status
+      ? { status: query.status }
+      : query.queue === "packing"
+        ? { status: { in: ["PICKED", "CHECKING", "PACKED"] } }
+        : {}),
     ...(query.search
       ? {
           OR: [
@@ -672,8 +676,17 @@ export async function verifyDeliveryOrderChecking(
     }
 
     const itemMap = new Map(existing.items.map((i) => [i.id, i]));
+    const seenItemIds = new Set<string>();
+    let totalChecked = 0;
 
     for (const checkItem of input.items) {
+      if (seenItemIds.has(checkItem.deliveryOrderItemId)) {
+        throw validationError(
+          "Baris produk tidak boleh diduplikasi dalam satu verifikasi.",
+        );
+      }
+      seenItemIds.add(checkItem.deliveryOrderItemId);
+
       const doItem = itemMap.get(checkItem.deliveryOrderItemId);
       if (!doItem) {
         throw validationError("Baris produk tidak ditemukan pada Delivery Order ini.");
@@ -697,10 +710,18 @@ export async function verifyDeliveryOrderChecking(
         );
       }
 
+      totalChecked = roundQty(totalChecked + checkedQty);
+
       await tx.deliveryOrderItem.update({
         where: { id: doItem.id },
         data: { checkedBaseQty: checkedQty },
       });
+    }
+
+    if (existing.status === "PICKED" && totalChecked <= 0) {
+      throw validationError(
+        "Minimal satu produk harus diverifikasi (> 0) sebelum melanjutkan ke tahap CHECKING.",
+      );
     }
 
     const updated = await tx.deliveryOrder.update({

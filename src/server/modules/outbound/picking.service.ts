@@ -253,6 +253,14 @@ export async function confirmPickingTask(
       );
     }
     if (
+      task.deliveryOrder.status !== "OPEN" &&
+      task.deliveryOrder.status !== "PICKING"
+    ) {
+      throw validationError(
+        "Delivery Order induk tidak lagi berada pada tahap OPEN atau PICKING.",
+      );
+    }
+    if (
       task.assignedToId &&
       task.assignedToId !== actor.userId &&
       !hasPermission(actor, "do:manage")

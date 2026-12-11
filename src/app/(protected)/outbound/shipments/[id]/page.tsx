@@ -52,6 +52,7 @@ export default async function ShipmentDetailPage({
           : null,
       }}
       canDispatch={hasPermission(session.actor, "dispatch:post")}
+      canScan={hasPermission(session.actor, "barcode:scan")}
     />
   );
 }

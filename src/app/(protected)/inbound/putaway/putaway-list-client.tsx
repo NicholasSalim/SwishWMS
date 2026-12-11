@@ -140,7 +140,7 @@ export function PutawayListClient({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-[240px] flex-1">
+        <div className="w-full min-w-0 sm:w-auto sm:min-w-[240px] sm:flex-1">
           <Input
             type="search"
             value={search}
@@ -155,7 +155,7 @@ export function PutawayListClient({
             aria-label={messages.inventory.filterWarehouseAria}
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">{messages.inventory.allWarehouses}</option>
             {warehouses.map((wh) => (
@@ -170,7 +170,7 @@ export function PutawayListClient({
           aria-label={messages.inbound.putFilterStatusAria}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">{messages.inbound.poAllStatuses}</option>
           {PUTAWAY_STATUS_VALUES.map((st) => (

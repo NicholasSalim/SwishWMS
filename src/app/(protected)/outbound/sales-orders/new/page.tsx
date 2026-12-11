@@ -19,7 +19,7 @@ export default async function NewSalesOrderPage() {
   }
 
   const assignedIds = Array.from(session.actor.warehouseIds);
-  const [warehouses, customers, products] = await Promise.all([
+  const [warehouses, customers, products, stockGroups] = await Promise.all([
     assignedIds.length > 0
       ? prisma.warehouse.findMany({
           where: { id: { in: assignedIds }, isActive: true },
@@ -40,16 +40,42 @@ export default async function NewSalesOrderPage() {
         sku: true,
         name: true,
         baseUom: true,
-        uomConversions: { select: { uomCode: true } },
+        uomConversions: { select: { uomCode: true, conversionFactor: true } },
       },
     }),
+    assignedIds.length > 0
+      ? prisma.inventoryBalance.groupBy({
+          by: ["warehouseId", "productId"],
+          where: {
+            warehouseId: { in: assignedIds },
+            status: "AVAILABLE",
+            qtyOnHand: { gt: 0 },
+            location: { isActive: true, type: "STORAGE" },
+          },
+          _sum: { qtyOnHand: true, qtyReserved: true },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const availableStockByWarehouse: Record<string, Record<string, number>> = {};
+  for (const row of stockGroups) {
+    const onHand = Number(row._sum.qtyOnHand ?? 0);
+    const reserved = Number(row._sum.qtyReserved ?? 0);
+    const avail = Number(Math.max(0, onHand - reserved).toFixed(6));
+    if (avail > 0) {
+      if (!availableStockByWarehouse[row.warehouseId]) {
+        availableStockByWarehouse[row.warehouseId] = {};
+      }
+      availableStockByWarehouse[row.warehouseId]![row.productId] = avail;
+    }
+  }
 
   return (
     <SoFormClient
       mode="create"
       warehouses={warehouses}
       customers={customers}
+      availableStockByWarehouse={availableStockByWarehouse}
       products={products.map((p) => ({
         id: p.id,
         sku: p.sku,
@@ -58,6 +84,13 @@ export default async function NewSalesOrderPage() {
         uoms: Array.from(
           new Set([p.baseUom, ...p.uomConversions.map((c) => c.uomCode)]),
         ),
+        uomFactors: Object.fromEntries([
+          [p.baseUom, 1],
+          ...p.uomConversions.map((c) => [
+            c.uomCode,
+            Number(c.conversionFactor),
+          ]),
+        ]),
       }))}
     />
   );

@@ -14,8 +14,9 @@ interface BarcodeDetectorLike {
 
 interface BarcodeScannerInputProps {
   warehouseId: string;
-  expectedKind?: "PRODUCT" | "LOCATION" | "ANY";
+  expectedKind?: "PRODUCT" | "LOCATION" | "PACKAGE" | "ANY";
   expectedProductId?: string;
+  expectedDeliveryOrderId?: string;
   expectedLocationType?:
     | "RECEIVING"
     | "STORAGE"
@@ -35,6 +36,7 @@ export function BarcodeScannerInput({
   warehouseId,
   expectedKind = "ANY",
   expectedProductId,
+  expectedDeliveryOrderId,
   expectedLocationType,
   label,
   onScanMatch,
@@ -94,6 +96,7 @@ export function BarcodeScannerInput({
             warehouseId,
             expectedKind,
             expectedProductId,
+            expectedDeliveryOrderId,
             expectedLocationType,
           }),
         });
@@ -120,10 +123,15 @@ export function BarcodeScannerInput({
             variant: "success",
             text: `${payload.product.sku} — ${payload.product.name}`,
           });
-        } else {
+        } else if (payload.kind === "LOCATION") {
           setFeedback({
             variant: "success",
             text: `${payload.location.code} — ${payload.location.name}`,
+          });
+        } else {
+          setFeedback({
+            variant: "success",
+            text: payload.package.code,
           });
         }
         onScanMatchRef.current(payload);
@@ -137,6 +145,7 @@ export function BarcodeScannerInput({
       warehouseId,
       expectedKind,
       expectedProductId,
+      expectedDeliveryOrderId,
       expectedLocationType,
       messages.common.networkError,
       messages.inbound.scanDuplicateIgnored,
@@ -232,7 +241,7 @@ export function BarcodeScannerInput({
       ) : null}
 
       <form onSubmit={handleSubmit} className="flex flex-wrap gap-2">
-        <div className="relative min-w-0 flex-1">
+        <div className="relative w-full min-w-0 sm:w-auto sm:min-w-[180px] sm:flex-1">
           <ScanBarcode className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
           <Input
             type="text"

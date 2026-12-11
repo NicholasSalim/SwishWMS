@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  Box,
   ClipboardList,
   FileText,
   PackageCheck,
@@ -10,7 +11,7 @@ import {
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { cn } from "@/lib/utils";
 
-export type OutboundTabKey = "so" | "do" | "picking" | "shipments";
+export type OutboundTabKey = "so" | "do" | "picking" | "packing" | "shipments";
 
 export function OutboundTabs({ active }: { active: OutboundTabKey }) {
   const { messages } = useAppPreferences();
@@ -40,6 +41,12 @@ export function OutboundTabs({ active }: { active: OutboundTabKey }) {
       icon: PackageCheck,
     },
     {
+      key: "packing",
+      href: "/outbound/packing",
+      label: messages.outbound.tabPacking,
+      icon: Box,
+    },
+    {
       key: "shipments",
       href: "/outbound/shipments",
       label: messages.outbound.tabDispatch,
@@ -48,7 +55,7 @@ export function OutboundTabs({ active }: { active: OutboundTabKey }) {
   ];
 
   return (
-    <div className="inline-flex flex-wrap rounded-lg border border-border bg-card p-1">
+    <div className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1 sm:inline-flex sm:flex-wrap">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const isActive = tab.key === active;
@@ -57,7 +64,7 @@ export function OutboundTabs({ active }: { active: OutboundTabKey }) {
             key={tab.key}
             href={tab.href}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+              "inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
               isActive
                 ? "bg-accent text-foreground"
                 : "text-muted-foreground hover:text-foreground",

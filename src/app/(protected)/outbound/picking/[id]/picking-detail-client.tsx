@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -50,6 +50,9 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
   const { submitting: busy, run: runLock } = useSubmitLock();
 
   const [pickedQty, setPickedQty] = useState(String(task.remainingBaseQty));
+  useEffect(() => {
+    setPickedQty(String(task.remainingBaseQty));
+  }, [task.remainingBaseQty]);
   const [scannedLocationCode, setScannedLocationCode] = useState<string | null>(
     null,
   );
@@ -67,7 +70,12 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
       return;
     }
     const qtyNum = Number(pickedQty);
-    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+    if (
+      !Number.isFinite(qtyNum) ||
+      qtyNum <= 0 ||
+      qtyNum > task.remainingBaseQty ||
+      (!fractional && !Number.isInteger(qtyNum))
+    ) {
       setError(messages.outbound.pickConfirmError);
       return;
     }
@@ -150,7 +158,7 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
       {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card>
-        <CardContent className="grid gap-4 p-5 md:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
           <div>
             <div className="text-xs text-muted-foreground">
               {messages.outbound.pickColProduct}
@@ -236,7 +244,7 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
             </div>
 
             <form onSubmit={handleConfirm} className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="pick-qty">
                     {messages.outbound.pickQtyLabel} ({task.product.baseUom})

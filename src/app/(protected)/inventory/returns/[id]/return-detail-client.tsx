@@ -245,7 +245,7 @@ export function ReturnDetailClient({
               return (
                 <div
                   key={it.id}
-                  className="grid gap-3 rounded-lg border border-border p-3 md:grid-cols-12"
+                  className="grid grid-cols-1 gap-3 rounded-lg border border-border p-3 md:grid-cols-12"
                 >
                   <div className="md:col-span-4">
                     <div className="font-medium">{it.product.name}</div>

@@ -164,6 +164,7 @@ export const listDeliveryOrdersQuerySchema = z.object({
   warehouseId: z.string().trim().min(1).max(64).optional(),
   salesOrderId: z.string().trim().min(1).max(64).optional(),
   status: deliveryOrderStatusSchema.optional(),
+  queue: z.enum(["packing"]).optional(),
   search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),

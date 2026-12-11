@@ -191,7 +191,7 @@ export function EditLocationClient({
 
       <Card className="p-6 sm:p-8">
         {loading ? (
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="space-y-4">
               <Skeleton className="h-9 w-full" />
               <Skeleton className="h-9 w-full" />
@@ -203,7 +203,7 @@ export function EditLocationClient({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <div className="space-y-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="code">{messages.locations.fieldCode}</Label>
@@ -222,7 +222,7 @@ export function EditLocationClient({
               </div>
 
               <div className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="level">
                       {messages.locations.fieldLevel}

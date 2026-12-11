@@ -705,13 +705,23 @@ export async function recordProofOfDelivery(
       );
     }
 
+    const parsedReceivedAt = new Date(input.receivedAt);
+    if (
+      shipment.dispatchedAt &&
+      parsedReceivedAt.getTime() < shipment.dispatchedAt.getTime() - 60_000
+    ) {
+      throw validationError(
+        "Waktu penerimaan (POD) tidak boleh lebih awal dari waktu pengiriman (dispatch).",
+      );
+    }
+
     const pod = await tx.proofOfDelivery.create({
       data: {
         shipmentId: shipment.id,
         status: input.status,
         recipientName: input.recipientName,
         recipientTitle: input.recipientTitle || null,
-        receivedAt: new Date(input.receivedAt),
+        receivedAt: parsedReceivedAt,
         notes: input.notes || null,
         recordedById: actor.userId,
       },
