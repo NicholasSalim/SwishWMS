@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeId } from "@/lib/format";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   RECEIVING_STATUS_VALUES,
@@ -86,10 +87,12 @@ export function ReceivingListClient({
   }, [debouncedSearch, warehouseFilter, statusFilter]);
 
   const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
+    async (targetPage: number, signal?: AbortSignal, silent = false) => {
       const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
         const params = new URLSearchParams({
           page: String(targetPage),
@@ -110,9 +113,11 @@ export function ReceivingListClient({
 
         if (seq !== requestSeqRef.current) return;
         if (!res.ok) {
-          setError(
-            payload.error?.message ?? messagesRef.current.inbound.rcvLoadError,
-          );
+          if (!silent) {
+            setError(
+              payload.error?.message ?? messagesRef.current.inbound.rcvLoadError,
+            );
+          }
           return;
         }
         setRows(payload.receivings ?? []);
@@ -120,9 +125,9 @@ export function ReceivingListClient({
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
+        if (!silent) setError(messagesRef.current.common.networkError);
       } finally {
-        if (seq === requestSeqRef.current) setLoading(false);
+        if (!silent && seq === requestSeqRef.current) setLoading(false);
       }
     },
     [debouncedSearch, warehouseFilter, statusFilter],
@@ -133,6 +138,8 @@ export function ReceivingListClient({
     void loadData(page, controller.signal);
     return () => controller.abort();
   }, [page, loadData]);
+
+  useAutoRefresh(() => loadData(page, undefined, true));
 
   return (
     <div className="space-y-6">

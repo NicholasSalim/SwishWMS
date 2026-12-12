@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateId, formatNumberId } from "@/lib/format";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   SO_STATUS_VALUES,
@@ -92,10 +93,12 @@ export function SalesOrdersClient({
   const requestSeqRef = useRef(0);
 
   const loadSalesOrders = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, silent = false) => {
       const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
 
       try {
         const params = new URLSearchParams({
@@ -114,9 +117,11 @@ export function SalesOrdersClient({
         if (signal?.aborted || seq !== requestSeqRef.current) return;
 
         if (!res.ok) {
-          setError(
-            data?.error?.message ?? messagesRef.current.outbound.soLoadError,
-          );
+          if (!silent) {
+            setError(
+              data?.error?.message ?? messagesRef.current.outbound.soLoadError,
+            );
+          }
           return;
         }
 
@@ -132,9 +137,9 @@ export function SalesOrdersClient({
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
+        if (!silent) setError(messagesRef.current.common.networkError);
       } finally {
-        if (!signal?.aborted && seq === requestSeqRef.current) {
+        if (!silent && !signal?.aborted && seq === requestSeqRef.current) {
           setLoading(false);
         }
       }
@@ -147,6 +152,8 @@ export function SalesOrdersClient({
     void loadSalesOrders(controller.signal);
     return () => controller.abort();
   }, [loadSalesOrders]);
+
+  useAutoRefresh(() => loadSalesOrders(undefined, true));
 
   useEffect(() => {
     setPage(1);

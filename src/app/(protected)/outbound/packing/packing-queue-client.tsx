@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeId } from "@/lib/format";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { DeliveryOrderStatusValue } from "@/server/modules/outbound/outbound.schema";
 
@@ -66,10 +67,12 @@ export function PackingQueueClient({
   const reqSeqRef = useRef(0);
 
   const loadQueue = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, silent = false) => {
       const seq = ++reqSeqRef.current;
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
         const params = new URLSearchParams({
           queue: "packing",
@@ -88,9 +91,11 @@ export function PackingQueueClient({
         if (signal?.aborted || seq !== reqSeqRef.current) return;
 
         if (!res.ok) {
-          setError(
-            data?.error?.message ?? messagesRef.current.outbound.packQueueLoadError,
-          );
+          if (!silent) {
+            setError(
+              data?.error?.message ?? messagesRef.current.outbound.packQueueLoadError,
+            );
+          }
           return;
         }
         setRows(data.deliveryOrders ?? []);
@@ -105,9 +110,9 @@ export function PackingQueueClient({
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (seq !== reqSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
+        if (!silent) setError(messagesRef.current.common.networkError);
       } finally {
-        if (!signal?.aborted && seq === reqSeqRef.current) {
+        if (!silent && !signal?.aborted && seq === reqSeqRef.current) {
           setLoading(false);
         }
       }
@@ -120,6 +125,8 @@ export function PackingQueueClient({
     void loadQueue(controller.signal);
     return () => controller.abort();
   }, [loadQueue]);
+
+  useAutoRefresh(() => loadQueue(undefined, true));
 
   return (
     <div className="space-y-6">

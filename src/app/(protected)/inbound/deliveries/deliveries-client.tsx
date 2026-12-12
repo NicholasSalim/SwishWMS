@@ -19,6 +19,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKeyedSubmitLock } from "@/hooks/use-submit-lock";
 import { formatDateTimeId } from "@/lib/format";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   DELIVERY_STATUS_VALUES,
@@ -109,10 +110,12 @@ export function DeliveriesClient({
   }, [debouncedSearch, warehouseFilter, statusFilter]);
 
   const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
+    async (targetPage: number, signal?: AbortSignal, silent = false) => {
       const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
         const params = new URLSearchParams({
           page: String(targetPage),
@@ -134,9 +137,11 @@ export function DeliveriesClient({
 
         if (seq !== requestSeqRef.current) return;
         if (!res.ok) {
-          setError(
-            payload.error?.message ?? messagesRef.current.inbound.delLoadError,
-          );
+          if (!silent) {
+            setError(
+              payload.error?.message ?? messagesRef.current.inbound.delLoadError,
+            );
+          }
           return;
         }
 
@@ -145,9 +150,9 @@ export function DeliveriesClient({
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
+        if (!silent) setError(messagesRef.current.common.networkError);
       } finally {
-        if (seq === requestSeqRef.current) setLoading(false);
+        if (!silent && seq === requestSeqRef.current) setLoading(false);
       }
     },
     [debouncedSearch, warehouseFilter, statusFilter],
@@ -158,6 +163,8 @@ export function DeliveriesClient({
     void loadData(page, controller.signal);
     return () => controller.abort();
   }, [page, loadData]);
+
+  useAutoRefresh(() => loadData(page, undefined, true));
 
   async function updateStatus(
     row: DeliveryRow,

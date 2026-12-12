@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   SHIPMENT_STATUS_VALUES,
@@ -69,10 +70,12 @@ export function ShipmentsClient({
   messagesRef.current = messages;
   const reqSeqRef = useRef(0);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (silent = false) => {
     const seq = ++reqSeqRef.current;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const params = new URLSearchParams({
         page: String(page),
@@ -88,7 +91,9 @@ export function ShipmentsClient({
       const data = await res.json();
       if (seq !== reqSeqRef.current) return;
       if (!res.ok) {
-        setError(data?.error?.message ?? messagesRef.current.outbound.shipLoadError);
+        if (!silent) {
+          setError(data?.error?.message ?? messagesRef.current.outbound.shipLoadError);
+        }
         return;
       }
       setRows(data.shipments ?? []);
@@ -97,15 +102,17 @@ export function ShipmentsClient({
       );
     } catch {
       if (seq !== reqSeqRef.current) return;
-      setError(messagesRef.current.common.networkError);
+      if (!silent) setError(messagesRef.current.common.networkError);
     } finally {
-      if (seq === reqSeqRef.current) setLoading(false);
+      if (!silent && seq === reqSeqRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, warehouseFilter, statusFilter]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useAutoRefresh(() => loadData(true));
 
   useEffect(() => {
     setPage(1);

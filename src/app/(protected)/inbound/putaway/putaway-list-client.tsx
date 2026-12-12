@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeId, formatNumberId } from "@/lib/format";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   PUTAWAY_STATUS_VALUES,
@@ -76,10 +77,12 @@ export function PutawayListClient({
   }, [debouncedSearch, warehouseFilter, statusFilter]);
 
   const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
+    async (targetPage: number, signal?: AbortSignal, silent = false) => {
       const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
         const params = new URLSearchParams({
           page: String(targetPage),
@@ -100,9 +103,11 @@ export function PutawayListClient({
 
         if (seq !== requestSeqRef.current) return;
         if (!res.ok) {
-          setError(
-            payload.error?.message ?? messagesRef.current.inbound.putLoadError,
-          );
+          if (!silent) {
+            setError(
+              payload.error?.message ?? messagesRef.current.inbound.putLoadError,
+            );
+          }
           return;
         }
         setRows(payload.tasks ?? []);
@@ -110,9 +115,9 @@ export function PutawayListClient({
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
+        if (!silent) setError(messagesRef.current.common.networkError);
       } finally {
-        if (seq === requestSeqRef.current) setLoading(false);
+        if (!silent && seq === requestSeqRef.current) setLoading(false);
       }
     },
     [debouncedSearch, warehouseFilter, statusFilter],
@@ -123,6 +128,8 @@ export function PutawayListClient({
     void loadData(page, controller.signal);
     return () => controller.abort();
   }, [page, loadData]);
+
+  useAutoRefresh(() => loadData(page, undefined, true));
 
   return (
     <div className="space-y-6">

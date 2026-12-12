@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumberId } from "@/lib/format";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   PICKING_STATUS_VALUES,
@@ -67,10 +68,12 @@ export function PickingListClient({
   messagesRef.current = messages;
   const reqSeqRef = useRef(0);
 
-  const loadTasks = useCallback(async () => {
+  const loadTasks = useCallback(async (silent = false) => {
     const seq = ++reqSeqRef.current;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const params = new URLSearchParams({
         page: String(page),
@@ -86,7 +89,9 @@ export function PickingListClient({
       const data = await res.json();
       if (seq !== reqSeqRef.current) return;
       if (!res.ok) {
-        setError(data?.error?.message ?? messagesRef.current.outbound.pickLoadError);
+        if (!silent) {
+          setError(data?.error?.message ?? messagesRef.current.outbound.pickLoadError);
+        }
         return;
       }
       setRows(data.pickingTasks ?? []);
@@ -95,15 +100,17 @@ export function PickingListClient({
       );
     } catch {
       if (seq !== reqSeqRef.current) return;
-      setError(messagesRef.current.common.networkError);
+      if (!silent) setError(messagesRef.current.common.networkError);
     } finally {
-      if (seq === reqSeqRef.current) setLoading(false);
+      if (!silent && seq === reqSeqRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, warehouseFilter, statusFilter]);
 
   useEffect(() => {
     void loadTasks();
   }, [loadTasks]);
+
+  useAutoRefresh(() => loadTasks(true));
 
   useEffect(() => {
     setPage(1);
