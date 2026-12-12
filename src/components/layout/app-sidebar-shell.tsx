@@ -27,6 +27,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { SwishLogo } from "@/components/ui/swish-logo";
 import { cn } from "@/lib/utils";
 
 interface AppSidebarShellProps {
@@ -253,9 +254,7 @@ export function AppSidebarShell({
               desktopCollapsed ? "md:hidden" : "md:flex",
             )}
           >
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-              S
-            </span>
+            <SwishLogo className="h-7 w-7 shrink-0 text-foreground" />
             <span className={cn("truncate", labelVisibilityClass)}>
               {messages.app.title}
             </span>

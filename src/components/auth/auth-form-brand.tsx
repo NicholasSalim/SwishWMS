@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { SwishLogo } from "@/components/ui/swish-logo";
 
 export function AuthFormBrand() {
   const { messages } = useAppPreferences();
@@ -12,9 +13,7 @@ export function AuthFormBrand() {
         href="/"
         className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground md:text-base"
       >
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground md:h-8 md:w-8 md:text-sm">
-          S
-        </span>
+        <SwishLogo className="h-7 w-7 shrink-0 text-foreground md:h-8 md:w-8" />
         <span>{messages.app.title}</span>
       </Link>
     </div>
