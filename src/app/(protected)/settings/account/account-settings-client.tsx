@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
 import { useKeyedSubmitLock, useSubmitLock } from "@/hooks/use-submit-lock";
 import { formatDateTimeId } from "@/lib/format";
 
@@ -38,11 +39,10 @@ export function AccountSettingsClient({
   mustChangePassword = false,
 }: AccountSettingsClientProps) {
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const { submitting: loading, run: runPasswordSubmit } = useSubmitLock();
 
   const [sessions, setSessions] = useState<SessionItem[]>([]);
@@ -88,11 +88,9 @@ export function AccountSettingsClient({
 
   async function handlePasswordSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSuccess(null);
 
     if (newPassword !== confirmPassword) {
-      setError(messages.auth.passwordMismatch);
+      toast.error(messages.auth.passwordMismatch);
       return;
     }
 
@@ -110,18 +108,20 @@ export function AccountSettingsClient({
         };
 
         if (!response.ok) {
-          setError(payload.error?.message ?? messages.common.networkError);
+          toast.error(payload.error?.message ?? messages.common.networkError);
           return false;
         }
 
-        setSuccess(payload.message ?? "");
+        if (payload.message) {
+          toast.success(payload.message);
+        }
         setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
         await loadSessions();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -129,7 +129,6 @@ export function AccountSettingsClient({
 
   async function handleRevokeSession(sessionId: string) {
     await runRevoke(sessionId, async () => {
-      setSessionError(null);
       try {
         const response = await fetch(`/api/v1/auth/sessions/${sessionId}`, {
           method: "DELETE",
@@ -138,14 +137,14 @@ export function AccountSettingsClient({
           const payload = (await response.json()) as {
             error?: { message?: string };
           };
-          setSessionError(
+          toast.error(
             payload.error?.message ?? messages.common.networkError,
           );
           return;
         }
         await loadSessions();
       } catch {
-        setSessionError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }
@@ -212,9 +211,6 @@ export function AccountSettingsClient({
             </CardHeader>
             <CardContent>
               <form onSubmit={handlePasswordSubmit} className="space-y-4">
-                {error ? <Alert variant="error">{error}</Alert> : null}
-                {success ? <Alert variant="success">{success}</Alert> : null}
-
                 <div className="space-y-1.5">
                   <Label htmlFor="currentPassword">
                     {messages.auth.currentPasswordLabel}

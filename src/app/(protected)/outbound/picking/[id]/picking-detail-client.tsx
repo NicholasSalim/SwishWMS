@@ -58,7 +58,6 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
   );
   const [scannedProductId, setScannedProductId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
-  const [error, setError] = useState<string | null>(null);
 
   const fractional = isFractionalUom(task.product.baseUom);
   const isOpen = task.status === "PENDING" || task.status === "IN_PROGRESS";
@@ -66,7 +65,7 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
     if (!scannedLocationCode || !scannedProductId) {
-      setError(messages.outbound.pickMustVerifyBoth);
+      toast.error(messages.outbound.pickMustVerifyBoth);
       return;
     }
     const qtyNum = Number(pickedQty);
@@ -76,7 +75,7 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
       qtyNum > task.remainingBaseQty ||
       (!fractional && !Number.isInteger(qtyNum))
     ) {
-      setError(messages.outbound.pickConfirmError);
+      toast.error(messages.outbound.pickConfirmError);
       return;
     }
 
@@ -91,7 +90,6 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
     if (!ok) return;
 
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/picking-tasks/${task.id}/confirm`, {
           method: "POST",
@@ -108,14 +106,14 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.pickConfirmError);
+          toast.error(data?.error?.message ?? messages.outbound.pickConfirmError);
           return false;
         }
         toast.success(messages.toasts.pickingConfirmed);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -155,7 +153,6 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
         <Alert variant="default">{messages.outbound.pickCompletedBanner}</Alert>
       ) : null}
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card>
         <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
@@ -206,14 +203,13 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
                     res.location.code.toUpperCase() !==
                     task.fromLocation.code.toUpperCase()
                   ) {
-                    setError(
+                    toast.error(
                       messages.outbound.pickWrongLocation
                         .replace("{scanned}", res.location.code)
                         .replace("{expected}", task.fromLocation.code),
                     );
                     return;
                   }
-                  setError(null);
                   setScannedLocationCode(res.location.code);
                 }}
               />
@@ -232,7 +228,6 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
                 label={messages.outbound.pickScanProductLabel}
                 onScanMatch={(res) => {
                   if (res.kind !== "PRODUCT") return;
-                  setError(null);
                   setScannedProductId(res.product.id);
                 }}
               />
@@ -289,7 +284,6 @@ export function PickingDetailClient({ task, canExecute }: PickingDetailProps) {
                     onClick={() => {
                       setScannedLocationCode(task.fromLocation.code);
                       setScannedProductId(task.product.id);
-                      setError(null);
                     }}
                   >
                     {messages.outbound.pickManualVerifyButton}

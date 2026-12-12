@@ -63,7 +63,6 @@ export function NewShipmentClient({
   const [driverPhone, setDriverPhone] = useState("");
   const [trackingNumber, setTrackingNumber] = useState("");
   const [notes, setNotes] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const { submitting, run: runSubmit } = useSubmitLock();
 
   const doOptions = useMemo(
@@ -88,7 +87,6 @@ export function NewShipmentClient({
 
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/shipments", {
             method: "POST",
@@ -109,7 +107,7 @@ export function NewShipmentClient({
           });
           const data = await res.json();
           if (!res.ok) {
-            setError(data?.error?.message ?? messages.outbound.shipCreateError);
+            toast.error(data?.error?.message ?? messages.outbound.shipCreateError);
             return false;
           }
           toast.success(messages.toasts.shipmentCreated);
@@ -120,7 +118,7 @@ export function NewShipmentClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -147,7 +145,6 @@ export function NewShipmentClient({
         <Alert variant="default">{messages.outbound.shipNoEligibleDo}</Alert>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
-          {error ? <Alert variant="error">{error}</Alert> : null}
 
           <Card>
             <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
@@ -181,12 +178,12 @@ export function NewShipmentClient({
 
               <div className="space-y-1.5">
                 <Label htmlFor="ship-carrier">{messages.outbound.shipFieldCarrier}</Label>
-                <Input id="ship-carrier" value={carrierName} onChange={(e) => setCarrierName(e.target.value)} placeholder="JNE / Armada Internal" />
+                <Input id="ship-carrier" value={carrierName} onChange={(e) => setCarrierName(e.target.value)} />
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="ship-vehicle">{messages.outbound.shipFieldVehicle}</Label>
-                <Input id="ship-vehicle" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="B 9123 KDA" />
+                <Input id="ship-vehicle" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} />
               </div>
 
               <div className="space-y-1.5">

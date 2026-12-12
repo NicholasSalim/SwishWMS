@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -35,7 +34,6 @@ export function NewProductClient() {
   const [minStock, setMinStock] = useState("0");
   const [description, setDescription] = useState("");
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -61,12 +59,11 @@ export function NewProductClient() {
       allowDecimal: false,
     });
     if (parsedMinStock === null) {
-      setError(messages.products.createError);
+      toast.error(messages.products.createError);
       return;
     }
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/products", {
             method: "POST",
@@ -88,7 +85,7 @@ export function NewProductClient() {
             error?: { message?: string };
           };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.products.createError);
+            toast.error(json.error?.message ?? messages.products.createError);
             return false;
           }
           toast.success(messages.toasts.productCreated);
@@ -98,7 +95,7 @@ export function NewProductClient() {
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -121,7 +118,6 @@ export function NewProductClient() {
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-6">

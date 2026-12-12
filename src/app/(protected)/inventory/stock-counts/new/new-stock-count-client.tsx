@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -30,7 +29,6 @@ export function NewStockCountClient({
   const [type, setType] = useState<StockCountTypeValue>("CYCLE_COUNT");
   const [isBlind, setIsBlind] = useState(true);
   const [notes, setNotes] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const { submitting, run: runSubmit } = useSubmitLock();
 
   const whOptions = useMemo(
@@ -42,7 +40,6 @@ export function NewStockCountClient({
     e.preventDefault();
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/stock-counts", {
             method: "POST",
@@ -59,7 +56,7 @@ export function NewStockCountClient({
           });
           const data = await res.json();
           if (!res.ok) {
-            setError(
+            toast.error(
               data?.error?.message ?? messages.inventoryControl.cntCreateError,
             );
             return false;
@@ -74,7 +71,7 @@ export function NewStockCountClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -97,7 +94,6 @@ export function NewStockCountClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -72,7 +71,6 @@ export function NewPoClient({
   ]);
   const [nextKey, setNextKey] = useState(2);
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   const productById = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
@@ -135,7 +133,6 @@ export function NewPoClient({
     e.preventDefault();
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/purchase-orders", {
             method: "POST",
@@ -163,7 +160,7 @@ export function NewPoClient({
           };
 
           if (!res.ok || !payload.purchaseOrder) {
-            setError(payload.error?.message ?? messages.inbound.poCreateError);
+            toast.error(payload.error?.message ?? messages.inbound.poCreateError);
             return false;
           }
 
@@ -172,7 +169,7 @@ export function NewPoClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -195,7 +192,6 @@ export function NewPoClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>

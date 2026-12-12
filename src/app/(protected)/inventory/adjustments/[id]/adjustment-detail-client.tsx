@@ -59,14 +59,12 @@ export function AdjustmentDetailClient({
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
   const [rejectReason, setRejectReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
 
   async function runAction(
     endpoint: string,
     body?: Record<string, unknown>,
   ) {
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/adjustments/${adj.id}/${endpoint}`, {
           method: "POST",
@@ -78,7 +76,7 @@ export function AdjustmentDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(
+          toast.error(
             data?.error?.message ?? messages.inventoryControl.adjActionError,
           );
           return false;
@@ -93,7 +91,7 @@ export function AdjustmentDetailClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -162,7 +160,6 @@ export function AdjustmentDetailClient({
         </div>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
       {adj.rejectionReason ? (
         <Alert variant="error">{adj.rejectionReason}</Alert>
       ) : null}

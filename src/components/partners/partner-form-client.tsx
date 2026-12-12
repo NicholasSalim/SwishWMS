@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -55,7 +54,6 @@ export function PartnerFormClient({
   const [loading, setLoading] = useState(mode === "edit");
   const [loadFailed, setLoadFailed] = useState(false);
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (mode !== "edit" || !partnerId) return;
@@ -92,7 +90,7 @@ export function PartnerFormClient({
             ? messagesRef.current.suppliers.loadError
             : messagesRef.current.customers.loadError;
         setLoadFailed(true);
-        setError(err instanceof Error ? err.message : fallback);
+        toast.error(err instanceof Error ? err.message : fallback);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -100,13 +98,12 @@ export function PartnerFormClient({
     return () => {
       controller.abort();
     };
-  }, [apiBase, detailKey, kind, mode, partnerId]);
+  }, [apiBase, detailKey, kind, mode, partnerId, toast]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const url = mode === "create" ? apiBase : `${apiBase}/${partnerId}`;
           const method = mode === "create" ? "POST" : "PATCH";
@@ -142,7 +139,7 @@ export function PartnerFormClient({
           });
           const json = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(
+            toast.error(
               json.error?.message ??
                 (mode === "create" ? copy.createError : copy.updateError),
             );
@@ -157,7 +154,7 @@ export function PartnerFormClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -182,7 +179,6 @@ export function PartnerFormClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       {!loadFailed ? (
         <Card className="p-6 sm:p-8">
@@ -244,7 +240,6 @@ export function PartnerFormClient({
                   <Input
                     id="email"
                     type="email"
-                    placeholder={messages.auth.emailPlaceholder}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />

@@ -61,7 +61,6 @@ export function StockCountDetailClient({
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [counts, setCounts] = useState<Record<string, string>>({});
@@ -123,7 +122,6 @@ export function StockCountDetailClient({
     body?: Record<string, unknown>,
   ) {
     await runLock(async () => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/v1/stock-counts/${sc.id}/${endpoint}`, {
@@ -136,7 +134,7 @@ export function StockCountDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(
+          toast.error(
             data?.error?.message ?? messages.inventoryControl.cntActionError,
           );
           return false;
@@ -155,7 +153,7 @@ export function StockCountDetailClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -258,7 +256,6 @@ export function StockCountDetailClient({
       {sc.hideSystemQty ? (
         <Alert variant="default">{messages.inventoryControl.cntBlindBanner}</Alert>
       ) : null}
-      {error ? <Alert variant="error">{error}</Alert> : null}
       {notice ? <Alert variant="default">{notice}</Alert> : null}
 
       {sc.adjustments.length > 0 ? (

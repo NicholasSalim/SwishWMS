@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useKeyedSubmitLock } from "@/hooks/use-submit-lock";
@@ -74,6 +75,7 @@ export function EmployeesClient({
   canRevokeSessions,
 }: EmployeesClientProps) {
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const confirm = useConfirm();
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
@@ -173,7 +175,6 @@ export function EmployeesClient({
       return;
     }
     await runFor(emp.id, async () => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/v1/employees/${emp.id}/deactivate`, {
@@ -184,13 +185,13 @@ export function EmployeesClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.employees.deactivateError);
+          toast.error(json.error?.message ?? messages.employees.deactivateError);
           return;
         }
         setNotice(json.message ?? messages.employees.deactivateSuccess);
         await loadData(page);
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }
@@ -209,7 +210,6 @@ export function EmployeesClient({
       return;
     }
     await runFor(emp.id, async () => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/v1/employees/${emp.id}/reactivate`, {
@@ -220,13 +220,13 @@ export function EmployeesClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.employees.reactivateError);
+          toast.error(json.error?.message ?? messages.employees.reactivateError);
           return;
         }
         setNotice(json.message ?? messages.employees.reactivateSuccess);
         await loadData(page);
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }
@@ -245,7 +245,6 @@ export function EmployeesClient({
       return;
     }
     await runFor(emp.id, async () => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/v1/employees/${emp.id}/revoke-sessions`, {
@@ -256,13 +255,13 @@ export function EmployeesClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.employees.revokeError);
+          toast.error(json.error?.message ?? messages.employees.revokeError);
           return;
         }
         setNotice(json.message ?? messages.employees.revokeSuccess);
         await loadData(page);
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }

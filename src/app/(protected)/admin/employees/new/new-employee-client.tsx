@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,7 +35,6 @@ export function NewEmployeeClient() {
     [],
   );
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -49,7 +47,7 @@ export function NewEmployeeClient() {
       })
       .catch(() => {
         if (!active) return;
-        setError(messages.employees.metaLoadError);
+        toast.error(messages.employees.metaLoadError);
       })
       .finally(() => {
         if (active) setMetaLoading(false);
@@ -57,7 +55,7 @@ export function NewEmployeeClient() {
     return () => {
       active = false;
     };
-  }, [messages.employees.metaLoadError]);
+  }, [messages.employees.metaLoadError, toast]);
 
   function toggleSelection(list: string[], id: string): string[] {
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
@@ -67,7 +65,6 @@ export function NewEmployeeClient() {
     event.preventDefault();
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/employees", {
             method: "POST",
@@ -87,7 +84,7 @@ export function NewEmployeeClient() {
             error?: { message?: string };
           };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.employees.createError);
+            toast.error(json.error?.message ?? messages.employees.createError);
             return false;
           }
           toast.success(messages.toasts.employeeCreated);
@@ -95,7 +92,7 @@ export function NewEmployeeClient() {
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -118,7 +115,6 @@ export function NewEmployeeClient() {
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -143,7 +139,6 @@ export function NewEmployeeClient() {
                 </Label>
                 <Input
                   id="fullName"
-                  placeholder="Siti Rahma"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -155,7 +150,6 @@ export function NewEmployeeClient() {
                 <Input
                   id="empEmail"
                   type="email"
-                  placeholder={messages.auth.emailPlaceholder}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}

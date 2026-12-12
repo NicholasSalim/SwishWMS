@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, ClipboardCheck, XCircle } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -56,7 +55,6 @@ export function ReturnDetailClient({
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   const [dispositions, setDispositions] = useState<
     Record<
@@ -100,7 +98,6 @@ export function ReturnDetailClient({
     body?: Record<string, unknown>,
   ) {
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/returns/${ret.id}/${endpoint}`, {
           method: "POST",
@@ -112,7 +109,7 @@ export function ReturnDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(
+          toast.error(
             data?.error?.message ?? messages.inventoryControl.retActionError,
           );
           return false;
@@ -127,7 +124,7 @@ export function ReturnDetailClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -228,7 +225,6 @@ export function ReturnDetailClient({
         </div>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card>
         <CardHeader className="border-b border-border py-3.5">

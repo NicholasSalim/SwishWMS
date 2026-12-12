@@ -43,7 +43,6 @@ export function NewDeliveryClient({
   const [vehicleNumber, setVehicleNumber] = useState("");
   const [notes, setNotes] = useState("");
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   const poOptions = useMemo(
     () =>
@@ -60,7 +59,6 @@ export function NewDeliveryClient({
     e.preventDefault();
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/inbound-deliveries", {
             method: "POST",
@@ -79,7 +77,7 @@ export function NewDeliveryClient({
           });
           const payload = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(payload.error?.message ?? messages.inbound.delCreateError);
+            toast.error(payload.error?.message ?? messages.inbound.delCreateError);
             return false;
           }
           toast.success(messages.toasts.deliveryCreated);
@@ -87,7 +85,7 @@ export function NewDeliveryClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -110,7 +108,6 @@ export function NewDeliveryClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       {eligiblePos.length === 0 ? (
         <Alert variant="default">{messages.inbound.delNoEligiblePo}</Alert>
@@ -156,7 +153,6 @@ export function NewDeliveryClient({
                 </Label>
                 <Input
                   id="supplierDeliveryNote"
-                  placeholder="SJ-SUP-2026-001"
                   value={supplierDeliveryNote}
                   onChange={(e) => setSupplierDeliveryNote(e.target.value)}
                 />
@@ -168,7 +164,6 @@ export function NewDeliveryClient({
                 </Label>
                 <Input
                   id="carrierName"
-                  placeholder="PT Logistik Nusantara"
                   value={carrierName}
                   onChange={(e) => setCarrierName(e.target.value)}
                 />
@@ -180,7 +175,6 @@ export function NewDeliveryClient({
                 </Label>
                 <Input
                   id="vehicleNumber"
-                  placeholder="B 9123 XYZ"
                   value={vehicleNumber}
                   onChange={(e) => setVehicleNumber(e.target.value)}
                 />

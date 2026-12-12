@@ -66,12 +66,23 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const addToast = useCallback(
     (variant: ToastVariant, message: string): string => {
+      const normalized = message.trim();
       const id =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
           : `toast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-      setToasts((prev) => [...prev, { id, variant, message, fadingOut: false }]);
+      setToasts((prev) => {
+        // When an action succeeds, clear any lingering error/warning toasts
+        // and deduplicate identical active toasts so repeated clicks don't stack.
+        const base =
+          variant === "success"
+            ? prev.filter((t) => t.variant === "success")
+            : prev.filter(
+                (t) => !(t.variant === variant && t.message === normalized),
+              );
+        return [...base, { id, variant, message: normalized, fadingOut: false }];
+      });
 
       // Only success messages auto-fade after 5 seconds.
       // Errors and warnings remain visible until explicitly dismissed or resolved.

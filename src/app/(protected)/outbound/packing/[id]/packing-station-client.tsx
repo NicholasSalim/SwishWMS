@@ -90,7 +90,6 @@ export function PackingStationClient({
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
 
   // Checking quantities state (never pre-fill unverified qty; workers must enter/confirm physical count)
@@ -166,11 +165,11 @@ export function PackingStationClient({
       const raw = (checkQty[it.id] ?? "").trim();
       const qty = raw === "" ? 0 : Number(raw);
       if (!Number.isFinite(qty) || qty < 0) {
-        setError(messages.outbound.doCheckError);
+        toast.error(messages.outbound.doCheckError);
         return;
       }
       if (!isFractionalUom(it.product.baseUom) && !Number.isInteger(qty)) {
-        setError(
+        toast.error(
           messages.outbound.wholeUnitQtyError
             .replace("{sku}", it.product.sku)
             .replace("{uom}", it.product.baseUom),
@@ -178,7 +177,7 @@ export function PackingStationClient({
         return;
       }
       if (qty > it.pickedBaseQty) {
-        setError(
+        toast.error(
           `${it.product.sku}: ${messages.outbound.doColChecked} (${qty}) > ${messages.outbound.doColPicked} (${it.pickedBaseQty})`,
         );
         return;
@@ -186,7 +185,6 @@ export function PackingStationClient({
     }
 
     await runLock(async () => {
-      setError(null);
       try {
         const items = d.items.map((it) => ({
           deliveryOrderItemId: it.id,
@@ -202,14 +200,14 @@ export function PackingStationClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.doCheckError);
+          toast.error(data?.error?.message ?? messages.outbound.doCheckError);
           return false;
         }
         toast.success(messages.outbound.doCheckSavedSuccess);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -219,7 +217,7 @@ export function PackingStationClient({
     e.preventDefault();
     const parsedWeight = Number(weightKg);
     if (!Number.isFinite(parsedWeight) || parsedWeight <= 0) {
-      setError(messages.outbound.doPackError);
+      toast.error(messages.outbound.doPackError);
       return;
     }
 
@@ -228,12 +226,12 @@ export function PackingStationClient({
       const raw = (packQty[it.id] ?? "").trim();
       const qty = raw === "" ? 0 : Number(raw);
       if (!Number.isFinite(qty) || qty < 0) {
-        setError(messages.outbound.doPackError);
+        toast.error(messages.outbound.doPackError);
         return;
       }
       if (qty > 0) {
         if (!isFractionalUom(it.product.baseUom) && !Number.isInteger(qty)) {
-          setError(
+          toast.error(
             messages.outbound.wholeUnitQtyError
               .replace("{sku}", it.product.sku)
               .replace("{uom}", it.product.baseUom),
@@ -242,7 +240,7 @@ export function PackingStationClient({
         }
         const rem = Math.max(0, it.checkedBaseQty - it.packedBaseQty);
         if (qty > rem) {
-          setError(
+          toast.error(
             `${it.product.sku}: ${qty} > ${messages.outbound.doRemainingToPack} (${rem})`,
           );
           return;
@@ -252,12 +250,11 @@ export function PackingStationClient({
     }
 
     if (items.length === 0) {
-      setError(messages.outbound.doPackNoItemsError);
+      toast.error(messages.outbound.doPackNoItemsError);
       return;
     }
 
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/delivery-orders/${d.id}/packages`, {
           method: "POST",
@@ -275,7 +272,7 @@ export function PackingStationClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.doPackError);
+          toast.error(data?.error?.message ?? messages.outbound.doPackError);
           return false;
         }
         const pkgCode = data?.package?.code ?? "";
@@ -285,7 +282,7 @@ export function PackingStationClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -304,7 +301,6 @@ export function PackingStationClient({
     if (!ok) return;
 
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(
           `/api/v1/delivery-orders/${d.id}/complete-packing`,
@@ -315,7 +311,7 @@ export function PackingStationClient({
         );
         const data = await res.json();
         if (!res.ok) {
-          setError(
+          toast.error(
             data?.error?.message ?? messages.outbound.doCompletePackError,
           );
           return false;
@@ -324,7 +320,7 @@ export function PackingStationClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -467,7 +463,6 @@ export function PackingStationClient({
         </div>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
       {scanNotice ? <Alert variant="default">{scanNotice}</Alert> : null}
 
       {!isCheckingStage && d.status !== "PACKED" ? (

@@ -150,7 +150,6 @@ export function DiscrepanciesClient({
     if (!ok) return;
 
     await runFor(id, async (idempotencyKey) => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/discrepancies/${id}/resolve`, {
           method: "POST",
@@ -162,13 +161,13 @@ export function DiscrepanciesClient({
         });
         const payload = (await res.json()) as { error?: { message?: string } };
         if (!res.ok) {
-          setError(payload.error?.message ?? messages.inbound.discResolveError);
+          toast.error(payload.error?.message ?? messages.inbound.discResolveError);
           return;
         }
         toast.success(messages.toasts.discrepancyResolved);
         await loadData(page);
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }

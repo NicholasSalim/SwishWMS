@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,13 +21,11 @@ export function NewWarehouseClient() {
   const [address, setAddress] = useState("");
   const [timezone, setTimezone] = useState("Asia/Jakarta");
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/warehouses", {
             method: "POST",
@@ -45,7 +42,7 @@ export function NewWarehouseClient() {
           });
           const json = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.warehouses.createError);
+            toast.error(json.error?.message ?? messages.warehouses.createError);
             return false;
           }
           toast.success(messages.toasts.warehouseCreated);
@@ -53,7 +50,7 @@ export function NewWarehouseClient() {
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -76,7 +73,6 @@ export function NewWarehouseClient() {
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -97,7 +93,6 @@ export function NewWarehouseClient() {
                 <Label htmlFor="name">{messages.warehouses.fieldName}</Label>
                 <Input
                   id="name"
-                  placeholder="Gudang Cabang Surabaya"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -112,7 +107,6 @@ export function NewWarehouseClient() {
                 </Label>
                 <Input
                   id="address"
-                  placeholder="Jl. Industri No. 10, Surabaya"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                 />

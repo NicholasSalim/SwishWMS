@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -34,6 +34,7 @@ interface ProductDetail {
 export function EditProductClient({ productId }: { productId: string }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -46,7 +47,6 @@ export function EditProductClient({ productId }: { productId: string }) {
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(true);
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -86,7 +86,7 @@ export function EditProductClient({ productId }: { productId: string }) {
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setError(
+        toast.error(
           err instanceof Error
             ? err.message
             : messagesRef.current.products.loadError,
@@ -98,7 +98,7 @@ export function EditProductClient({ productId }: { productId: string }) {
     return () => {
       active = false;
     };
-  }, [productId]);
+  }, [productId, toast]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,12 +106,11 @@ export function EditProductClient({ productId }: { productId: string }) {
       allowDecimal: false,
     });
     if (parsedMinStock === null) {
-      setError(messages.products.updateError);
+      toast.error(messages.products.updateError);
       return;
     }
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch(`/api/v1/products/${productId}`, {
             method: "PATCH",
@@ -125,14 +124,14 @@ export function EditProductClient({ productId }: { productId: string }) {
           });
           const json = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.products.updateError);
+            toast.error(json.error?.message ?? messages.products.updateError);
             return false;
           }
           router.push("/products");
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -156,7 +155,6 @@ export function EditProductClient({ productId }: { productId: string }) {
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         {loading ? (

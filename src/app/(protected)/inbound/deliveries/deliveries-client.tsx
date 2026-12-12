@@ -177,7 +177,6 @@ export function DeliveriesClient({
     }
 
     await runFor(row.id, async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/inbound-deliveries/${row.id}`, {
           method: "PATCH",
@@ -186,13 +185,13 @@ export function DeliveriesClient({
         });
         const payload = (await res.json()) as { error?: { message?: string } };
         if (!res.ok) {
-          setError(payload.error?.message ?? messages.inbound.delUpdateError);
+          toast.error(payload.error?.message ?? messages.inbound.delUpdateError);
           return;
         }
         toast.success(messages.toasts.deliveryUpdated);
         await loadData(page);
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }

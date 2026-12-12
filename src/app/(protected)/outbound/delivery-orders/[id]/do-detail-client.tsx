@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Box, Printer, Truck, XCircle } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -95,7 +93,6 @@ export function DoDetailClient({
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   async function handleCancel() {
     const ok = await confirm({
@@ -108,7 +105,6 @@ export function DoDetailClient({
     if (!ok) return;
 
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/delivery-orders/${d.id}/cancel`, {
           method: "POST",
@@ -116,14 +112,14 @@ export function DoDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.doCancelError);
+          toast.error(data?.error?.message ?? messages.outbound.doCancelError);
           return false;
         }
         toast.success(messages.toasts.doCancelled);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -200,7 +196,6 @@ export function DoDetailClient({
         </div>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       {/* Line Items Progress */}
       <Card className="overflow-hidden">

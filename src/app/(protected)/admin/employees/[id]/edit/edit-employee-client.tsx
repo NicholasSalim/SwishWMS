@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,7 @@ interface EmployeeDetail {
 export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const [roles, setRoles] = useState<OptionItem[]>([]);
   const [warehouses, setWarehouses] = useState<OptionItem[]>([]);
   const [employeeCode, setEmployeeCode] = useState("");
@@ -43,7 +44,6 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
 
   const [loading, setLoading] = useState(true);
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -80,7 +80,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setError(
+        toast.error(
           err instanceof Error ? err.message : messages.employees.loadError,
         );
       })
@@ -91,7 +91,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
     return () => {
       active = false;
     };
-  }, [employeeId, messages.employees.loadError]);
+  }, [employeeId, messages.employees.loadError, toast]);
 
   function toggleSelection(list: string[], id: string): string[] {
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
@@ -101,7 +101,6 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
     event.preventDefault();
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch(`/api/v1/employees/${employeeId}`, {
             method: "PATCH",
@@ -115,14 +114,14 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
           });
           const json = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.employees.updateError);
+            toast.error(json.error?.message ?? messages.employees.updateError);
             return false;
           }
           router.push("/admin/employees");
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -146,7 +145,6 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         {loading ? (

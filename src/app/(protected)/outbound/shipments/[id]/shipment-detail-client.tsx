@@ -110,7 +110,6 @@ export function ShipmentDetailClient({
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
   });
   const [podNotes, setPodNotes] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
 
   const allPackagesVerified =
@@ -122,7 +121,6 @@ export function ShipmentDetailClient({
     if (!trimmed) return;
 
     await runLock(async () => {
-      setError(null);
       setScanNotice(null);
       try {
         const res = await fetch(`/api/v1/shipments/${s.id}/verify-package`, {
@@ -135,7 +133,7 @@ export function ShipmentDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.shipVerifyError);
+          toast.error(data?.error?.message ?? messages.outbound.shipVerifyError);
           return false;
         }
         toast.success(messages.toasts.packageVerified);
@@ -143,7 +141,7 @@ export function ShipmentDetailClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -166,7 +164,6 @@ export function ShipmentDetailClient({
     if (!ok) return;
 
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/shipments/${s.id}/dispatch`, {
           method: "POST",
@@ -174,14 +171,14 @@ export function ShipmentDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.shipDispatchError);
+          toast.error(data?.error?.message ?? messages.outbound.shipDispatchError);
           return false;
         }
         toast.success(messages.toasts.shipmentDispatched);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -190,7 +187,6 @@ export function ShipmentDetailClient({
   async function handleRecordPod(e: React.FormEvent) {
     e.preventDefault();
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/shipments/${s.id}/pod`, {
           method: "POST",
@@ -208,14 +204,14 @@ export function ShipmentDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.shipPodError);
+          toast.error(data?.error?.message ?? messages.outbound.shipPodError);
           return false;
         }
         toast.success(messages.toasts.podRecorded);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -266,7 +262,6 @@ export function ShipmentDetailClient({
         </div>
       </div>
 
-      {error ? <Alert variant="error" className="print:hidden">{error}</Alert> : null}
 
       {/* Package Verification Panel (STAGED only) */}
       {s.status === "STAGED" && canDispatch ? (

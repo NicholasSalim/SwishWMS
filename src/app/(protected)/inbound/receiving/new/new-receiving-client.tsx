@@ -88,7 +88,6 @@ export function NewReceivingClient({
   );
   const [notes, setNotes] = useState("");
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   function handleDeliveryChange(nextId: string) {
     setDeliveryId(nextId);
@@ -109,7 +108,6 @@ export function NewReceivingClient({
     e.preventDefault();
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/receivings", {
             method: "POST",
@@ -129,7 +127,7 @@ export function NewReceivingClient({
             error?: { message?: string };
           };
           if (!res.ok || !payload.receiving) {
-            setError(payload.error?.message ?? messages.inbound.rcvCreateError);
+            toast.error(payload.error?.message ?? messages.inbound.rcvCreateError);
             return false;
           }
           toast.success(messages.toasts.receivingCreated);
@@ -137,7 +135,7 @@ export function NewReceivingClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -160,7 +158,6 @@ export function NewReceivingClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       {deliveries.length === 0 ? (
         <Alert variant="default">{messages.inbound.rcvNoEligibleDelivery}</Alert>

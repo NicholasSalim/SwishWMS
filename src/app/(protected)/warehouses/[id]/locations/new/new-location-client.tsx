@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,7 @@ interface ParentOption {
 export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -48,7 +49,6 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
   const [type, setType] = useState<LocationTypeValue>("STORAGE");
   const [parentId, setParentId] = useState("");
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +62,7 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
       })
       .catch(() => {
         if (!active) return;
-        setError(messagesRef.current.locations.loadError);
+        toast.error(messagesRef.current.locations.loadError);
       })
       .finally(() => {
         if (active) setMetaLoading(false);
@@ -70,7 +70,7 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
     return () => {
       active = false;
     };
-  }, [warehouseId]);
+  }, [warehouseId, toast]);
 
   const validParents = useMemo(
     () =>
@@ -89,7 +89,6 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
     event.preventDefault();
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const res = await fetch(`/api/v1/warehouses/${warehouseId}/locations`, {
             method: "POST",
@@ -107,14 +106,14 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
           });
           const json = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.locations.createError);
+            toast.error(json.error?.message ?? messages.locations.createError);
             return false;
           }
           router.push(`/warehouses/${warehouseId}/locations`);
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -137,7 +136,6 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-6">

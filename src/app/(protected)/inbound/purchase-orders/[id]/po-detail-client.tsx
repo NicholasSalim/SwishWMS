@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Truck, XCircle } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -75,7 +73,6 @@ export function PoDetailClient({
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   async function runAction(action: "approve" | "cancel") {
     const template =
@@ -97,7 +94,6 @@ export function PoDetailClient({
     if (!ok) return;
 
     await runLock(async (idempotencyKey) => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/purchase-orders/${po.id}/${action}`, {
           method: "POST",
@@ -105,7 +101,7 @@ export function PoDetailClient({
         });
         const payload = (await res.json()) as { error?: { message?: string } };
         if (!res.ok) {
-          setError(payload.error?.message ?? messages.inbound.poActionError);
+          toast.error(payload.error?.message ?? messages.inbound.poActionError);
           return false;
         }
         toast.success(
@@ -116,7 +112,7 @@ export function PoDetailClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -205,7 +201,6 @@ export function PoDetailClient({
         </div>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>

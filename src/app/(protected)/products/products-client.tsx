@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Plus, Tags } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -54,6 +55,7 @@ function formatTemplate(
 
 export function ProductsClient({ canManage }: { canManage: boolean }) {
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const confirm = useConfirm();
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
@@ -163,7 +165,6 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
     if (!ok) return;
 
     await runFor(product.id, async (idempotencyKey) => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/v1/products/${product.id}/toggle-active`, {
@@ -179,13 +180,13 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.products.toggleError);
+          toast.error(json.error?.message ?? messages.products.toggleError);
           return;
         }
         setNotice(json.message ?? "");
         await loadData(page);
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }

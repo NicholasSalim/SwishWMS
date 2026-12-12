@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,12 +23,12 @@ interface EmployeeSummary {
 export function RecoverEmployeeClient({ employeeId }: { employeeId: string }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const [employee, setEmployee] = useState<EmployeeSummary | null>(null);
   const [verificationNote, setVerificationNote] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [loading, setLoading] = useState(true);
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -48,7 +48,7 @@ export function RecoverEmployeeClient({ employeeId }: { employeeId: string }) {
       })
       .catch((err: unknown) => {
         if (active) {
-          setError(
+          toast.error(
             err instanceof Error ? err.message : messages.employees.loadError,
           );
         }
@@ -59,13 +59,12 @@ export function RecoverEmployeeClient({ employeeId }: { employeeId: string }) {
     return () => {
       active = false;
     };
-  }, [employeeId, messages.employees.loadError]);
+  }, [employeeId, messages.employees.loadError, toast]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await runSubmit(
       async (idempotencyKey) => {
-        setError(null);
         try {
           const res = await fetch(`/api/v1/employees/${employeeId}/recover`, {
             method: "POST",
@@ -80,14 +79,14 @@ export function RecoverEmployeeClient({ employeeId }: { employeeId: string }) {
           });
           const json = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.employees.recoverError);
+            toast.error(json.error?.message ?? messages.employees.recoverError);
             return false;
           }
           router.push("/admin/employees");
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -111,7 +110,6 @@ export function RecoverEmployeeClient({ employeeId }: { employeeId: string }) {
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         {loading ? (

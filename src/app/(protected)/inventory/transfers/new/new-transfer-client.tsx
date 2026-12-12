@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -42,7 +41,6 @@ export function NewTransferClient({
   const toast = useToast();
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? "");
   const [notes, setNotes] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const { submitting, run: runSubmit } = useSubmitLock();
 
   const whLocations = useMemo(
@@ -84,7 +82,6 @@ export function NewTransferClient({
     e.preventDefault();
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/transfers", {
             method: "POST",
@@ -107,7 +104,7 @@ export function NewTransferClient({
           });
           const data = await res.json();
           if (!res.ok) {
-            setError(
+            toast.error(
               data?.error?.message ?? messages.inventoryControl.trfCreateError,
             );
             return false;
@@ -120,7 +117,7 @@ export function NewTransferClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -143,7 +140,6 @@ export function NewTransferClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>

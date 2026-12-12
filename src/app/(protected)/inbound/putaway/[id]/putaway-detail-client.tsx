@@ -69,7 +69,6 @@ export function PutawayDetailClient({
   const [qty, setQty] = useState(String(remainingQty));
   const [notes, setNotes] = useState("");
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setQty(String(remainingQty));
@@ -92,7 +91,7 @@ export function PutawayDetailClient({
       allowDecimal: isFractionalUom(task.product.baseUom),
     });
     if (parsedQty === null || parsedQty <= 0 || parsedQty > remainingQty) {
-      setError(messages.inbound.putConfirmError);
+      toast.error(messages.inbound.putConfirmError);
       return;
     }
 
@@ -107,7 +106,6 @@ export function PutawayDetailClient({
     if (!ok) return;
 
     await runSubmit(async (idempotencyKey) => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/putaway-tasks/${task.id}/confirm`, {
           method: "POST",
@@ -123,14 +121,14 @@ export function PutawayDetailClient({
         });
         const payload = (await res.json()) as { error?: { message?: string } };
         if (!res.ok) {
-          setError(payload.error?.message ?? messages.inbound.putConfirmError);
+          toast.error(payload.error?.message ?? messages.inbound.putConfirmError);
           return false;
         }
         toast.success(messages.toasts.putawayConfirmed);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -175,7 +173,6 @@ export function PutawayDetailClient({
         </Alert>
       ) : null}
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>

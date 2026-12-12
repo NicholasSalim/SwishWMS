@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -59,7 +58,6 @@ export function NewReturnClient({
     { key: 1, productId: products[0]?.id ?? "", returnedBaseQty: "1" },
   ]);
   const [nextKey, setNextKey] = useState(2);
-  const [error, setError] = useState<string | null>(null);
   const { submitting, run: runSubmit } = useSubmitLock();
 
   const whOptions = useMemo(
@@ -94,7 +92,6 @@ export function NewReturnClient({
 
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/returns", {
             method: "POST",
@@ -118,7 +115,7 @@ export function NewReturnClient({
           });
           const data = await res.json();
           if (!res.ok) {
-            setError(
+            toast.error(
               data?.error?.message ?? messages.inventoryControl.retCreateError,
             );
             return false;
@@ -131,7 +128,7 @@ export function NewReturnClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -154,7 +151,6 @@ export function NewReturnClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>

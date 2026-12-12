@@ -9,6 +9,7 @@ import {
 } from "@/components/barcode/barcode-svg";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -64,13 +65,13 @@ export function ProductDetailClient({
   canManage: boolean;
 }) {
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const confirm = useConfirm();
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   // UoM conversion form
@@ -91,7 +92,6 @@ export function ProductDetailClient({
   const loadProduct = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
-      setError(null);
       try {
         const res = await fetch(`/api/v1/products/${productId}`, { signal });
         const json = (await res.json()) as {
@@ -100,7 +100,7 @@ export function ProductDetailClient({
         };
         if (signal?.aborted) return;
         if (!res.ok || !json.product) {
-          setError(
+          toast.error(
             json.error?.message ?? messagesRef.current.products.loadError,
           );
           return;
@@ -109,14 +109,14 @@ export function ProductDetailClient({
         setBarcodeUom(json.product.baseUom);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(messagesRef.current.common.networkError);
+        toast.error(messagesRef.current.common.networkError);
       } finally {
         if (!signal?.aborted) {
           setLoading(false);
         }
       }
     },
-    [productId],
+    [productId, toast],
   );
 
   useEffect(() => {
@@ -128,7 +128,6 @@ export function ProductDetailClient({
   async function handleAddUom(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await runSaveUom(async (idempotencyKey) => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/v1/products/${productId}/uoms`, {
@@ -147,7 +146,7 @@ export function ProductDetailClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.products.updateError);
+          toast.error(json.error?.message ?? messages.products.updateError);
           return false;
         }
         setUomCode("");
@@ -156,7 +155,7 @@ export function ProductDetailClient({
         await loadProduct();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -173,7 +172,6 @@ export function ProductDetailClient({
       return;
     }
     await runDelete(`uom:${conv.id}`, async () => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(
@@ -185,13 +183,13 @@ export function ProductDetailClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.products.updateError);
+          toast.error(json.error?.message ?? messages.products.updateError);
           return;
         }
         setNotice(json.message ?? "");
         await loadProduct();
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }
@@ -199,7 +197,6 @@ export function ProductDetailClient({
   async function handleAddBarcode(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await runSaveBarcode(async (idempotencyKey) => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/v1/products/${productId}/barcodes`, {
@@ -220,7 +217,7 @@ export function ProductDetailClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.products.updateError);
+          toast.error(json.error?.message ?? messages.products.updateError);
           return false;
         }
         setBarcodeCode("");
@@ -229,7 +226,7 @@ export function ProductDetailClient({
         await loadProduct();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -237,7 +234,6 @@ export function ProductDetailClient({
 
   async function handleGenerateInternalBarcode() {
     await runGenerateBarcode(async (idempotencyKey) => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(
@@ -259,14 +255,14 @@ export function ProductDetailClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.products.updateError);
+          toast.error(json.error?.message ?? messages.products.updateError);
           return false;
         }
         setNotice(json.message ?? "");
         await loadProduct();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -283,7 +279,6 @@ export function ProductDetailClient({
       return;
     }
     await runDelete(`bc:${bc.id}`, async () => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(
@@ -295,13 +290,13 @@ export function ProductDetailClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.products.updateError);
+          toast.error(json.error?.message ?? messages.products.updateError);
           return;
         }
         setNotice(json.message ?? "");
         await loadProduct();
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }
@@ -391,7 +386,6 @@ export function ProductDetailClient({
         ) : null}
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       {loading ? (

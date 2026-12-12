@@ -115,7 +115,6 @@ export function ReceivingDetailClient({
     text: string;
   } | null>(null);
   const { submitting: confirming, run: runConfirmGrn } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
   const [showDiscForm, setShowDiscForm] = useState(false);
   const firstItem = receiving.items[0];
   const [discProductId, setDiscProductId] = useState(
@@ -224,12 +223,11 @@ export function ReceivingDetailClient({
       allowDecimal,
     });
     if (goodQty === null || quarantineQty === null) {
-      setError(messages.inbound.rcvSaveItemError);
+      toast.error(messages.inbound.rcvSaveItemError);
       return;
     }
 
     await runSaveLine(purchaseOrderItemId, async (idempotencyKey) => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/receivings/${receiving.id}/items`, {
           method: "POST",
@@ -245,13 +243,13 @@ export function ReceivingDetailClient({
         });
         const payload = (await res.json()) as { error?: { message?: string } };
         if (!res.ok) {
-          setError(payload.error?.message ?? messages.inbound.rcvSaveItemError);
+          toast.error(payload.error?.message ?? messages.inbound.rcvSaveItemError);
           return;
         }
         toast.success(messages.toasts.receivingItemsSaved);
         router.refresh();
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }
@@ -268,7 +266,6 @@ export function ReceivingDetailClient({
     if (!ok) return;
 
     await runConfirmGrn(async (idempotencyKey) => {
-      setError(null);
       try {
         const res = await fetch(
           `/api/v1/receivings/${receiving.id}/confirm-grn`,
@@ -283,14 +280,14 @@ export function ReceivingDetailClient({
         );
         const payload = (await res.json()) as { error?: { message?: string } };
         if (!res.ok) {
-          setError(payload.error?.message ?? messages.inbound.rcvConfirmError);
+          toast.error(payload.error?.message ?? messages.inbound.rcvConfirmError);
           return false;
         }
         toast.success(messages.toasts.grnConfirmed);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -312,24 +309,24 @@ export function ReceivingDetailClient({
       allowDecimal: discAllowDecimal,
     });
     if (expectedNum === null || actualNum === null) {
-      setError(messages.inbound.discCreateError);
+      toast.error(messages.inbound.discCreateError);
       return;
     }
 
     if (discType === "SHORTAGE" && actualNum >= expectedNum) {
-      setError(messages.inbound.discInvalidShortage);
+      toast.error(messages.inbound.discInvalidShortage);
       return;
     }
     if (discType === "EXCESS" && actualNum <= expectedNum) {
-      setError(messages.inbound.discInvalidExcess);
+      toast.error(messages.inbound.discInvalidExcess);
       return;
     }
     if (discType === "DAMAGED" && actualNum > expectedNum) {
-      setError(messages.inbound.discInvalidDamaged);
+      toast.error(messages.inbound.discInvalidDamaged);
       return;
     }
     if (discType === "WRONG_ITEM" && actualNum <= 0) {
-      setError(messages.inbound.discInvalidWrongItem);
+      toast.error(messages.inbound.discInvalidWrongItem);
       return;
     }
     if (discType === "SHORTAGE" || discType === "EXCESS") {
@@ -341,13 +338,12 @@ export function ReceivingDetailClient({
           (d.status === "OPEN" || d.status === "APPROVED"),
       );
       if (hasOpposite) {
-        setError(messages.inbound.discConflictOpposite);
+        toast.error(messages.inbound.discConflictOpposite);
         return;
       }
     }
 
     await runSubmitDisc(async (idempotencyKey) => {
-      setError(null);
       try {
         const res = await fetch("/api/v1/discrepancies", {
           method: "POST",
@@ -366,7 +362,7 @@ export function ReceivingDetailClient({
         });
         const payload = (await res.json()) as { error?: { message?: string } };
         if (!res.ok) {
-          setError(payload.error?.message ?? messages.inbound.discCreateError);
+          toast.error(payload.error?.message ?? messages.inbound.discCreateError);
           return false;
         }
         setDiscDesc("");
@@ -375,7 +371,7 @@ export function ReceivingDetailClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -497,7 +493,6 @@ export function ReceivingDetailClient({
         </Alert>
       ) : null}
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       {isEditable ? (
         <Card className="print:hidden">

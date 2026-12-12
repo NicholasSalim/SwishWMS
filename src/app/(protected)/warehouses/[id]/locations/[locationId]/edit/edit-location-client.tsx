@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -53,6 +53,7 @@ export function EditLocationClient({
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -64,7 +65,6 @@ export function EditLocationClient({
   const [parentId, setParentId] = useState("");
   const [loading, setLoading] = useState(true);
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -105,7 +105,7 @@ export function EditLocationClient({
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setError(
+        toast.error(
           err instanceof Error
             ? err.message
             : messagesRef.current.locations.loadError,
@@ -118,7 +118,7 @@ export function EditLocationClient({
     return () => {
       active = false;
     };
-  }, [warehouseId, locationId]);
+  }, [warehouseId, locationId, toast]);
 
   const validParents = useMemo(
     () =>
@@ -139,7 +139,6 @@ export function EditLocationClient({
     event.preventDefault();
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch(
             `/api/v1/warehouses/${warehouseId}/locations/${locationId}`,
@@ -156,14 +155,14 @@ export function EditLocationClient({
           );
           const json = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.locations.updateError);
+            toast.error(json.error?.message ?? messages.locations.updateError);
             return false;
           }
           router.push(`/warehouses/${warehouseId}/locations`);
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -187,7 +186,6 @@ export function EditLocationClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         {loading ? (

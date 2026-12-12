@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -48,6 +49,7 @@ function formatTemplate(
 
 export function WarehousesClient({ canManage }: { canManage: boolean }) {
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const confirm = useConfirm();
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
@@ -143,7 +145,6 @@ export function WarehousesClient({ canManage }: { canManage: boolean }) {
     }
 
     await runFor(wh.id, async (idempotencyKey) => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/v1/warehouses/${wh.id}/toggle-active`, {
@@ -159,13 +160,13 @@ export function WarehousesClient({ canManage }: { canManage: boolean }) {
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? messages.warehouses.toggleError);
+          toast.error(json.error?.message ?? messages.warehouses.toggleError);
           return;
         }
         setNotice(json.message ?? "");
         await loadData(page);
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }

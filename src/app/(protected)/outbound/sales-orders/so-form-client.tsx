@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -121,7 +120,6 @@ export function SoFormClient({
   const [nextKey, setNextKey] = useState(() =>
     initial ? initial.items.length + 1 : 2,
   );
-  const [error, setError] = useState<string | null>(null);
   const { submitting, run: runSubmit } = useSubmitLock();
 
   const productById = useMemo(
@@ -229,7 +227,6 @@ export function SoFormClient({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
 
     const parsedItems = lines.map((l) => {
       const qty = Number(l.orderedQty);
@@ -243,7 +240,7 @@ export function SoFormClient({
     });
 
     if (!warehouseId || !customerId) {
-      setError(
+      toast.error(
         mode === "create"
           ? messages.outbound.soCreateError
           : messages.outbound.soUpdateError,
@@ -256,7 +253,7 @@ export function SoFormClient({
         (it) => !it.productId || (warehouseStockMap[it.productId] ?? 0) <= 0,
       )
     ) {
-      setError(messages.outbound.soNoAvailableStockError);
+      toast.error(messages.outbound.soNoAvailableStockError);
       return;
     }
 
@@ -264,7 +261,7 @@ export function SoFormClient({
     const requestedBaseByProduct = new Map<string, number>();
     for (const it of parsedItems) {
       if (!Number.isFinite(it.orderedQty) || it.orderedQty <= 0) {
-        setError(messages.outbound.soCreateError);
+        toast.error(messages.outbound.soCreateError);
         return;
       }
       const prod = productById.get(it.productId);
@@ -286,7 +283,7 @@ export function SoFormClient({
         const prod = productById.get(prodId);
         const sku = prod?.sku ?? prodId;
         const uom = prod?.baseUom ?? "";
-        setError(
+        toast.error(
           messages.outbound.soExceedsStockError
             .replace("{sku}", sku)
             .replace("{requested}", formatNumberId(reqBase))
@@ -338,7 +335,7 @@ export function SoFormClient({
           const data = await res.json();
 
           if (!res.ok) {
-            setError(
+            toast.error(
               data?.error?.message ??
                 (mode === "create"
                   ? messages.outbound.soCreateError
@@ -362,7 +359,7 @@ export function SoFormClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -391,7 +388,6 @@ export function SoFormClient({
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>
@@ -435,7 +431,6 @@ export function SoFormClient({
                 id="so-customer-po-ref"
                 value={customerPoRef}
                 onChange={(e) => setCustomerPoRef(e.target.value)}
-                placeholder="PO-CUST-001"
                 maxLength={64}
               />
             </div>

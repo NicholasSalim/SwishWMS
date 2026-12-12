@@ -67,7 +67,6 @@ export function ForgotPasswordClient() {
               type="email"
               autoComplete="email"
               required
-              placeholder={messages.auth.emailPlaceholder}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />

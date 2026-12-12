@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -45,11 +43,9 @@ export function TransferDetailClient({
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   async function runAction(endpoint: "confirm" | "cancel") {
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/transfers/${trf.id}/${endpoint}`, {
           method: "POST",
@@ -57,7 +53,7 @@ export function TransferDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(
+          toast.error(
             data?.error?.message ?? messages.inventoryControl.trfActionError,
           );
           return false;
@@ -70,7 +66,7 @@ export function TransferDetailClient({
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -153,7 +149,6 @@ export function TransferDetailClient({
         ) : null}
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">

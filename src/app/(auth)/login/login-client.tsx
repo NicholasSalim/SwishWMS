@@ -91,7 +91,6 @@ export function LoginClient({
               type="email"
               autoComplete="email"
               required
-              placeholder={messages.auth.emailPlaceholder}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="h-10"

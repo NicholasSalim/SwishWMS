@@ -78,7 +78,6 @@ export function NewDoClient({
     }
     return map;
   });
-  const [error, setError] = useState<string | null>(null);
   const { submitting, run: runSubmit } = useSubmitLock();
 
   const soOptions = useMemo(
@@ -109,7 +108,7 @@ export function NewDoClient({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedSo || !stagingLocationId) {
-      setError(messages.outbound.doCreateError);
+      toast.error(messages.outbound.doCreateError);
       return;
     }
 
@@ -121,13 +120,12 @@ export function NewDoClient({
       .filter((i) => i.requestedBaseQty > 0);
 
     if (items.length === 0) {
-      setError(messages.outbound.doCreateError);
+      toast.error(messages.outbound.doCreateError);
       return;
     }
 
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch("/api/v1/delivery-orders", {
             method: "POST",
@@ -144,7 +142,7 @@ export function NewDoClient({
           });
           const data = await res.json();
           if (!res.ok) {
-            setError(data?.error?.message ?? messages.outbound.doCreateError);
+            toast.error(data?.error?.message ?? messages.outbound.doCreateError);
             return false;
           }
           toast.success(messages.toasts.doCreated);
@@ -157,7 +155,7 @@ export function NewDoClient({
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -184,7 +182,6 @@ export function NewDoClient({
         <Alert variant="default">{messages.outbound.doNoEligibleSo}</Alert>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
-          {error ? <Alert variant="error">{error}</Alert> : null}
 
           <Card>
             <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">

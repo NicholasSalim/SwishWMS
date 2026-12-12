@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -35,7 +34,6 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
   const [timezone, setTimezone] = useState("Asia/Jakarta");
   const [loading, setLoading] = useState(true);
   const { submitting, run: runSubmit } = useSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -61,7 +59,7 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setError(
+        toast.error(
           err instanceof Error
             ? err.message
             : messagesRef.current.warehouses.loadError,
@@ -73,13 +71,12 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
     return () => {
       active = false;
     };
-  }, [warehouseId]);
+  }, [warehouseId, toast]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await runSubmit(
       async () => {
-        setError(null);
         try {
           const res = await fetch(`/api/v1/warehouses/${warehouseId}`, {
             method: "PATCH",
@@ -92,7 +89,7 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
           });
           const json = (await res.json()) as { error?: { message?: string } };
           if (!res.ok) {
-            setError(json.error?.message ?? messages.warehouses.updateError);
+            toast.error(json.error?.message ?? messages.warehouses.updateError);
             return false;
           }
           toast.success(messages.toasts.warehouseUpdated);
@@ -100,7 +97,7 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
           router.refresh();
           return true;
         } catch {
-          setError(messages.common.networkError);
+          toast.error(messages.common.networkError);
           return false;
         }
       },
@@ -124,7 +121,6 @@ export function EditWarehouseClient({ warehouseId }: { warehouseId: string }) {
         </h1>
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card className="p-6 sm:p-8">
         {loading ? (

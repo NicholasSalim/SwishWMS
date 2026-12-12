@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -54,6 +55,7 @@ export function PartnerListClient({
   canManage: boolean;
 }) {
   const { messages } = useAppPreferences();
+  const toast = useToast();
   const confirm = useConfirm();
   const baseRoute = kind === "supplier" ? "/suppliers" : "/customers";
   const apiBase =
@@ -150,7 +152,6 @@ export function PartnerListClient({
     if (!ok) return;
 
     await runFor(row.id, async (idempotencyKey) => {
-      setError(null);
       setNotice(null);
       try {
         const res = await fetch(`${apiBase}/${row.id}/toggle-active`, {
@@ -166,13 +167,13 @@ export function PartnerListClient({
           error?: { message?: string };
         };
         if (!res.ok) {
-          setError(json.error?.message ?? copy.toggleError);
+          toast.error(json.error?.message ?? copy.toggleError);
           return;
         }
         setNotice(json.message ?? "");
         await loadData(page);
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
       }
     });
   }

@@ -124,7 +124,6 @@ export function SoDetailClient({
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
   const [allowPartial, setAllowPartial] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const hasUnreserved = so.items.some((i) => i.unreservedBaseQty > 0);
   const hasAnyDispatched = so.items.some((i) => i.dispatchedBaseQty > 0);
@@ -142,7 +141,6 @@ export function SoDetailClient({
     if (!ok) return;
 
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/sales-orders/${so.id}/approve`, {
           method: "POST",
@@ -154,14 +152,14 @@ export function SoDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.soApproveError);
+          toast.error(data?.error?.message ?? messages.outbound.soApproveError);
           return false;
         }
         toast.success(messages.toasts.soApproved);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -177,7 +175,6 @@ export function SoDetailClient({
     if (!ok) return;
 
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/sales-orders/${so.id}/reserve`, {
           method: "POST",
@@ -187,14 +184,14 @@ export function SoDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.soReserveError);
+          toast.error(data?.error?.message ?? messages.outbound.soReserveError);
           return false;
         }
         toast.success(messages.toasts.soStockReserved);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -211,7 +208,6 @@ export function SoDetailClient({
     if (!ok) return;
 
     await runLock(async () => {
-      setError(null);
       try {
         const res = await fetch(`/api/v1/sales-orders/${so.id}/cancel`, {
           method: "POST",
@@ -221,14 +217,14 @@ export function SoDetailClient({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data?.error?.message ?? messages.outbound.soCancelError);
+          toast.error(data?.error?.message ?? messages.outbound.soCancelError);
           return false;
         }
         toast.success(messages.toasts.soCancelled);
         router.refresh();
         return true;
       } catch {
-        setError(messages.common.networkError);
+        toast.error(messages.common.networkError);
         return false;
       }
     });
@@ -333,7 +329,6 @@ export function SoDetailClient({
         <Alert variant="default">{messages.outbound.soPartialNotice}</Alert>
       ) : null}
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Card>
