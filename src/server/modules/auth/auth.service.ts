@@ -214,7 +214,8 @@ export async function activateAccount(
     tokenRecord.type !== "ACCOUNT_ACTIVATION" ||
     tokenRecord.usedAt !== null ||
     tokenRecord.expiresAt <= currentTime ||
-    tokenRecord.user.status !== "PENDING_ACTIVATION"
+    tokenRecord.user.status !== "PENDING_ACTIVATION" ||
+    !isTargetEmailStillValid(tokenRecord.targetEmail, tokenRecord.user)
   ) {
     throw validationError("Tautan aktivasi tidak valid atau sudah kedaluwarsa.");
   }
@@ -222,7 +223,8 @@ export async function activateAccount(
   const passwordHash = await hashPassword(input.password);
   const promotePendingEmail =
     tokenRecord.targetEmail &&
-    tokenRecord.user.pendingEmail === tokenRecord.targetEmail
+    tokenRecord.user.pendingEmail?.toLowerCase() ===
+      tokenRecord.targetEmail.toLowerCase()
       ? tokenRecord.targetEmail.toLowerCase()
       : null;
 
@@ -237,8 +239,8 @@ export async function activateAccount(
       );
     }
 
-    await tx.user.update({
-      where: { id: tokenRecord.userId },
+    const activated = await tx.user.updateMany({
+      where: { id: tokenRecord.userId, status: "PENDING_ACTIVATION" },
       data: {
         passwordHash,
         status: "ACTIVE",
@@ -249,6 +251,11 @@ export async function activateAccount(
           : {}),
       },
     });
+    if (activated.count !== 1) {
+      throw validationError(
+        "Tautan aktivasi tidak valid atau akun sudah tidak berstatus menunggu aktivasi.",
+      );
+    }
 
     await writeAuditLog(
       {
@@ -300,7 +307,9 @@ export async function requestPasswordReset(
     where: { email: input.email },
   });
 
-  if (user && user.status === "ACTIVE") {
+  // Do not allow self-service forgot-password to override or revoke an in-flight
+  // admin-assisted recovery (indicated by pendingEmail being set).
+  if (user && user.status === "ACTIVE" && !user.pendingEmail) {
     const rawToken = generateOpaqueToken(32);
     const tokenHash = hashToken(rawToken);
     const expiresAt = new Date(
@@ -397,7 +406,8 @@ export async function resetPasswordWithToken(
     tokenRecord.type !== "PASSWORD_RESET" ||
     tokenRecord.usedAt !== null ||
     tokenRecord.expiresAt <= currentTime ||
-    tokenRecord.user.status !== "ACTIVE"
+    tokenRecord.user.status !== "ACTIVE" ||
+    !isTargetEmailStillValid(tokenRecord.targetEmail, tokenRecord.user)
   ) {
     throw validationError(
       "Tautan reset kata sandi tidak valid atau sudah kedaluwarsa.",
@@ -407,7 +417,8 @@ export async function resetPasswordWithToken(
   const passwordHash = await hashPassword(input.password);
   const promotePendingEmail =
     tokenRecord.targetEmail &&
-    tokenRecord.user.pendingEmail === tokenRecord.targetEmail
+    tokenRecord.user.pendingEmail?.toLowerCase() ===
+      tokenRecord.targetEmail.toLowerCase()
       ? tokenRecord.targetEmail.toLowerCase()
       : null;
 
@@ -422,8 +433,8 @@ export async function resetPasswordWithToken(
       );
     }
 
-    await tx.user.update({
-      where: { id: tokenRecord.userId },
+    const updated = await tx.user.updateMany({
+      where: { id: tokenRecord.userId, status: "ACTIVE" },
       data: {
         passwordHash,
         mustChangePassword: false,
@@ -432,6 +443,11 @@ export async function resetPasswordWithToken(
           : {}),
       },
     });
+    if (updated.count !== 1) {
+      throw validationError(
+        "Tautan reset kata sandi tidak valid atau akun sudah tidak aktif.",
+      );
+    }
 
     await revokeAllUserSessions(tokenRecord.userId, "PASSWORD_RESET", {
       now: currentTime,
@@ -568,6 +584,19 @@ export type AccountTokenPurpose = "ACCOUNT_ACTIVATION" | "PASSWORD_RESET";
 
 const accountTokenQuerySchema = z.string().trim().min(16).max(512);
 
+function isTargetEmailStillValid(
+  targetEmail: string | null | undefined,
+  user: { email?: string | null; pendingEmail?: string | null },
+): boolean {
+  if (!targetEmail) {
+    return true;
+  }
+  const normalizedTarget = targetEmail.toLowerCase();
+  const currentEmail = user.email?.toLowerCase() ?? null;
+  const pendingEmail = user.pendingEmail?.toLowerCase() ?? null;
+  return normalizedTarget === currentEmail || normalizedTarget === pendingEmail;
+}
+
 export async function isValidAccountToken(
   rawToken: string | undefined,
   purpose: AccountTokenPurpose,
@@ -592,7 +621,8 @@ export async function isValidAccountToken(
     !tokenRecord ||
     tokenRecord.type !== purpose ||
     tokenRecord.usedAt !== null ||
-    tokenRecord.expiresAt <= currentTime
+    tokenRecord.expiresAt <= currentTime ||
+    !isTargetEmailStillValid(tokenRecord.targetEmail, tokenRecord.user)
   ) {
     return false;
   }

@@ -477,6 +477,13 @@ export async function updateEmployee(
         });
       }
 
+      if (emailChanged) {
+        await tx.accountToken.updateMany({
+          where: { userId: employeeId, usedAt: null },
+          data: { usedAt: currentTime },
+        });
+      }
+
       if (emailChanged && employeeId !== actor.userId) {
         await revokeAllUserSessions(employeeId, "EMAIL_CHANGED", {
           now: currentTime,
@@ -561,7 +568,13 @@ export async function deactivateEmployee(
       data: {
         status: "DEACTIVATED",
         deactivatedAt: currentTime,
+        pendingEmail: null,
       },
+    });
+
+    await tx.accountToken.updateMany({
+      where: { userId: employeeId, usedAt: null },
+      data: { usedAt: currentTime },
     });
 
     await revokeAllUserSessions(employeeId, "USER_DEACTIVATED", {
@@ -757,13 +770,16 @@ export async function adminRecoverEmployee(
   );
 
   await db.$transaction(async (tx) => {
-    if (emailChanged) {
-      // Hold new recovery email in pendingEmail until the recovery link is redeemed
-      await tx.user.update({
-        where: { id: target.id },
-        data: { pendingEmail: destinationEmail },
-      });
-    }
+    // Invalidate existing password immediately so a compromised password cannot
+    // re-authenticate while recovery is pending; hold any new email in pendingEmail
+    // until the recovery link is redeemed.
+    await tx.user.update({
+      where: { id: target.id },
+      data: {
+        passwordHash: null,
+        ...(emailChanged ? { pendingEmail: destinationEmail } : {}),
+      },
+    });
 
     await tx.accountToken.updateMany({
       where: {

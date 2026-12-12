@@ -852,6 +852,9 @@ export async function updateSalesOrder(
     const so = await tx.salesOrder.update({
       where: { id },
       data: {
+        // Track the last editor of a DRAFT SO as the preparer for SoD enforcement
+        // (full creator/editor history is preserved in audit_logs).
+        createdById: actor.userId,
         ...(input.customerId ? { customerId: input.customerId } : {}),
         ...(input.expectedDate !== undefined
           ? {
@@ -972,6 +975,7 @@ export async function approveSalesOrder(
         "Sales Order sudah diproses oleh permintaan lain.",
       );
     }
+    assertSeparationOfDuties(actor.userId, lockedSo.createdById, "Sales Order");
     if (lockedSo.items.length === 0) {
       throw validationError(
         "Sales Order tanpa baris produk tidak dapat disetujui.",
@@ -1214,6 +1218,11 @@ export async function cancelSalesOrder(
       "Sales Order yang sudah dipenuhi sebagian/penuh atau sudah dibatalkan tidak dapat dibatalkan.",
     );
   }
+  if (existing.status === "APPROVED" && !hasPermission(actor, "so:approve")) {
+    throw forbiddenError(
+      "Hanya pengguna dengan izin persetujuan Sales Order (so:approve) yang dapat membatalkan Sales Order yang sudah disetujui.",
+    );
+  }
 
   const hasDispatched = existing.items.some(
     (item) => decimalToNumber(item.dispatchedBaseQty) > 0,
@@ -1246,6 +1255,11 @@ export async function cancelSalesOrder(
     ) {
       throw validationError(
         "Sales Order yang sudah dipenuhi sebagian/penuh atau sudah dibatalkan tidak dapat dibatalkan.",
+      );
+    }
+    if (lockedSo.status === "APPROVED" && !hasPermission(actor, "so:approve")) {
+      throw forbiddenError(
+        "Hanya pengguna dengan izin persetujuan Sales Order (so:approve) yang dapat membatalkan Sales Order yang sudah disetujui.",
       );
     }
 

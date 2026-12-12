@@ -53,6 +53,23 @@ export async function checkRateLimit(
     RETURNING "count", "expires_at"
   `);
 
+  if (
+    process.env.NODE_ENV !== "test" &&
+    Math.random() < 0.02 &&
+    "$executeRaw" in db &&
+    typeof db.$executeRaw === "function"
+  ) {
+    const pruneBefore = new Date(now.getTime() - 60 * 60 * 1000);
+    try {
+      await db.$executeRaw(Prisma.sql`
+        DELETE FROM "rate_limit_entries"
+        WHERE "expires_at" < ${pruneBefore}
+      `);
+    } catch {
+      // Non-fatal probabilistic cleanup; never block rate-limited requests.
+    }
+  }
+
   const row = rows[0];
   if (!row) {
     throw new Error("Rate limit query returned no rows.");

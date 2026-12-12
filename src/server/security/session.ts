@@ -103,6 +103,26 @@ export async function createSession(
     select: { id: true, expiresAt: true },
   });
 
+  if (
+    process.env.NODE_ENV !== "test" &&
+    Math.random() < 0.02 &&
+    typeof db.session.deleteMany === "function"
+  ) {
+    const pruneBefore = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    try {
+      await db.session.deleteMany({
+        where: {
+          OR: [
+            { expiresAt: { lt: pruneBefore } },
+            { revokedAt: { lt: pruneBefore } },
+          ],
+        },
+      });
+    } catch {
+      // Non-fatal probabilistic cleanup of stale sessions.
+    }
+  }
+
   return {
     sessionId: session.id,
     rawToken,

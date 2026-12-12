@@ -430,6 +430,9 @@ export async function updatePurchaseOrder(
     const po = await tx.purchaseOrder.update({
       where: { id },
       data: {
+        // Track the last editor of a DRAFT PO as the preparer for SoD enforcement
+        // (full creator/editor history is preserved in audit_logs).
+        createdById: actor.userId,
         ...(input.supplierId ? { supplierId: input.supplierId } : {}),
         ...(input.expectedDate !== undefined
           ? { expectedDate: input.expectedDate }
@@ -517,12 +520,15 @@ export async function approvePurchaseOrder(
     ) {
       const fresh = await tx.purchaseOrder.findUnique({
         where: { id },
-        select: { status: true },
+        select: { status: true, createdById: true },
       });
       if (!fresh || fresh.status !== "DRAFT") {
         throw validationError(
           "Hanya Purchase Order berstatus DRAFT yang dapat disetujui.",
         );
+      }
+      if (fresh.createdById) {
+        assertSeparationOfDuties(actor.userId, fresh.createdById, "Purchase Order");
       }
     }
 

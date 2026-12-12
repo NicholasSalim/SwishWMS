@@ -172,8 +172,15 @@ export async function getStockCountById(
     throw forbiddenError("Anda tidak memiliki akses ke gudang stock opname ini.");
   }
 
-  // Blind count strictly hides expected & variance quantities while IN_PROGRESS
-  const hideSystemQty = count.isBlind && count.status === "IN_PROGRESS";
+  // Blind count hides expected & variance quantities while IN_PROGRESS, and also
+  // during PENDING_REVIEW for counters who lack approval/investigation permissions.
+  const canViewBlindSystemQty =
+    hasPermission(actor, "stock_count:approve") ||
+    hasPermission(actor, "discrepancy:investigate");
+  const hideSystemQty =
+    count.isBlind &&
+    (count.status === "IN_PROGRESS" ||
+      (count.status === "PENDING_REVIEW" && !canViewBlindSystemQty));
 
   return {
     id: count.id,
@@ -605,6 +612,11 @@ export async function recordStockRecount(
       const item = itemMap.get(entry.itemId);
       if (!item) {
         throw validationError("Baris stock opname tidak ditemukan.");
+      }
+      if (!item.needsRecount) {
+        throw validationError(
+          "Hitung ulang hanya diperbolehkan untuk baris yang diminta hitung ulang oleh supervisor.",
+        );
       }
       const recount = roundQty(entry.recountQty);
       if (recount > 0) {

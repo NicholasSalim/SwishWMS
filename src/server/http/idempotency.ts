@@ -53,7 +53,9 @@ export interface IdempotencyDb {
       };
     }) => Promise<unknown>;
     delete: (args: { where: { id: string } }) => Promise<unknown>;
-    deleteMany: (args: { where: { id: string } }) => Promise<unknown>;
+    deleteMany: (args: {
+      where: { id?: string; expiresAt?: { lt: Date } };
+    }) => Promise<unknown>;
   };
 }
 
@@ -143,6 +145,20 @@ export async function withIdempotency<T>(
   const requestHash = hashRequestPayload(options.requestPayload);
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   const pollIntervalMs = options.pollIntervalMs ?? IN_FLIGHT_POLL_INTERVAL_MS;
+
+  if (
+    process.env.NODE_ENV !== "test" &&
+    Math.random() < 0.02 &&
+    typeof db.idempotencyKey.deleteMany === "function"
+  ) {
+    try {
+      await db.idempotencyKey.deleteMany({
+        where: { expiresAt: { lt: new Date() } },
+      });
+    } catch {
+      // Non-fatal probabilistic cleanup of expired idempotency keys.
+    }
+  }
 
   for (let attempt = 0; attempt < 2; attempt++) {
     let record: IdempotencyRecord;

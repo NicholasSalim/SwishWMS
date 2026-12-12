@@ -1124,6 +1124,54 @@ export async function createDiscrepancy(
   }
 
   const created = await db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "receivings" WHERE "id" = ${receiving.id} FOR UPDATE
+      `;
+    }
+    if (
+      "receiving" in tx &&
+      tx.receiving &&
+      typeof tx.receiving.findUnique === "function"
+    ) {
+      const freshReceiving = await tx.receiving.findUnique({
+        where: { id: receiving.id },
+        select: {
+          status: true,
+          discrepancies: {
+            select: { productId: true, type: true, status: true },
+          },
+        },
+      });
+      if (!freshReceiving || freshReceiving.status !== "IN_PROGRESS") {
+        throw validationError(
+          "Selisih hanya dapat dilaporkan pada sesi penerimaan berstatus IN_PROGRESS.",
+        );
+      }
+      const freshHasDuplicateOpen = freshReceiving.discrepancies.some(
+        (d) =>
+          d.productId === input.productId &&
+          d.type === input.type &&
+          d.status === "OPEN",
+      );
+      if (freshHasDuplicateOpen) {
+        throw validationError(
+          "Masih ada laporan selisih OPEN dengan tipe dan produk yang sama pada sesi penerimaan ini.",
+        );
+      }
+      if (input.type === "SHORTAGE" || input.type === "EXCESS") {
+        const oppositeType = input.type === "SHORTAGE" ? "EXCESS" : "SHORTAGE";
+        const freshHasContradictory = freshReceiving.discrepancies.some(
+          (d) => d.productId === input.productId && d.type === oppositeType,
+        );
+        if (freshHasContradictory) {
+          throw validationError(
+            "Produk yang sama tidak dapat memiliki laporan selisih SHORTAGE dan EXCESS secara bersamaan pada sesi penerimaan yang sama.",
+          );
+        }
+      }
+    }
+
     const disc = await tx.discrepancy.create({
       data: {
         warehouseId: receiving.warehouseId,
@@ -1204,6 +1252,40 @@ export async function resolveDiscrepancy(
   );
 
   const resolved = await db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      if (existing.receivingId) {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "receivings" WHERE "id" = ${existing.receivingId} FOR UPDATE
+        `;
+      }
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "discrepancies" WHERE "id" = ${id} FOR UPDATE
+      `;
+    }
+    if (
+      "discrepancy" in tx &&
+      tx.discrepancy &&
+      typeof tx.discrepancy.findUnique === "function"
+    ) {
+      const freshDisc = await tx.discrepancy.findUnique({
+        where: { id },
+        select: {
+          status: true,
+          receiving: { select: { status: true } },
+        },
+      });
+      if (!freshDisc || freshDisc.status !== "OPEN") {
+        throw validationError(
+          "Laporan selisih ini sudah diselesaikan sebelumnya.",
+        );
+      }
+      if (freshDisc.receiving && freshDisc.receiving.status !== "IN_PROGRESS") {
+        throw validationError(
+          "Laporan selisih hanya dapat diselesaikan selama sesi penerimaan berstatus IN_PROGRESS.",
+        );
+      }
+    }
+
     const disc = await tx.discrepancy.update({
       where: { id },
       data: {

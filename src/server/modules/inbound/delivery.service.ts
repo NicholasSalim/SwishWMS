@@ -390,6 +390,37 @@ export async function updateInboundDelivery(
       : existing.arrivedAt;
 
   const updated = await db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "inbound_deliveries" WHERE "id" = ${id} FOR UPDATE
+      `;
+    }
+    if (
+      "inboundDelivery" in tx &&
+      tx.inboundDelivery &&
+      typeof tx.inboundDelivery.findUnique === "function"
+    ) {
+      const fresh = await tx.inboundDelivery.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (
+        !fresh ||
+        fresh.status === "RECEIVING" ||
+        fresh.status === "COMPLETED" ||
+        fresh.status === "CANCELLED"
+      ) {
+        throw validationError(
+          "Kedatangan yang sedang diterima, selesai, atau dibatalkan tidak dapat diubah.",
+        );
+      }
+      if (fresh.status === "ARRIVED" && nextStatus === "SCHEDULED") {
+        throw validationError(
+          "Kedatangan yang sudah tiba (ARRIVED) tidak dapat dikembalikan ke SCHEDULED.",
+        );
+      }
+    }
+
     const delivery = await tx.inboundDelivery.update({
       where: { id },
       data: {

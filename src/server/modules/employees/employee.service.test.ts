@@ -129,11 +129,13 @@ describe("employee.service", () => {
     ).rejects.toThrow(AppError);
   });
 
-  it("deactivates target employee and immediately revokes all active sessions", async () => {
+  it("deactivates target employee and immediately revokes all active sessions and unused tokens", async () => {
     const sessionUpdateMany = vi.fn().mockResolvedValue({ count: 3 });
+    const accountTokenUpdateMany = vi.fn().mockResolvedValue({ count: 2 });
     const userUpdate = vi.fn().mockResolvedValue({});
     const tx = {
       user: { update: userUpdate },
+      accountToken: { updateMany: accountTokenUpdateMany },
       session: { updateMany: sessionUpdateMany },
       auditLog: { create: vi.fn().mockResolvedValue({}) },
     };
@@ -160,9 +162,17 @@ describe("employee.service", () => {
     expect(userUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "emp-2" },
-        data: { status: "DEACTIVATED", deactivatedAt: fixedNow },
+        data: {
+          status: "DEACTIVATED",
+          deactivatedAt: fixedNow,
+          pendingEmail: null,
+        },
       }),
     );
+    expect(accountTokenUpdateMany).toHaveBeenCalledWith({
+      where: { userId: "emp-2", usedAt: null },
+      data: { usedAt: fixedNow },
+    });
     expect(sessionUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { userId: "emp-2", revokedAt: null },
@@ -219,6 +229,10 @@ describe("employee.service", () => {
       },
     );
 
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: "emp-2" },
+      data: { passwordHash: null, pendingEmail: "recovered@company.co.id" },
+    });
     expect(sessionUpdateMany).toHaveBeenCalledTimes(1);
     expect(auditCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -287,12 +301,14 @@ describe("employee.service", () => {
     });
   });
 
-  it("allows admins to update employee email, revokes target sessions, and notifies previous email", async () => {
+  it("allows admins to update employee email, revokes target sessions and unused tokens, and notifies previous email", async () => {
     const emailService = new InMemoryEmailService();
     const userUpdate = vi.fn().mockResolvedValue({});
+    const accountTokenUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
     const sessionUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
     const tx = {
       user: { update: userUpdate },
+      accountToken: { updateMany: accountTokenUpdateMany },
       session: { updateMany: sessionUpdateMany },
       auditLog: { create: vi.fn().mockResolvedValue({}) },
     };
@@ -330,6 +346,10 @@ describe("employee.service", () => {
     expect(userUpdate).toHaveBeenCalledWith({
       where: { id: "emp-2" },
       data: { email: "new@company.co.id", pendingEmail: null },
+    });
+    expect(accountTokenUpdateMany).toHaveBeenCalledWith({
+      where: { userId: "emp-2", usedAt: null },
+      data: { usedAt: fixedNow },
     });
     expect(sessionUpdateMany).toHaveBeenCalledTimes(1);
     expect(emailService.sent).toHaveLength(1);

@@ -417,6 +417,59 @@ export async function submitAdjustment(
  * Strictly enforces separation of duties: requester (and stock-count performer
  * if originated from a Stock Count) cannot approve.
  */
+function assertAdjustmentSeparationOfDuties(
+  actorUserId: string,
+  adjustment: {
+    requestedById: string;
+    stockCount?: {
+      createdById: string;
+      countedById: string | null;
+      items: Array<{
+        countedById: string | null;
+        recountedById: string | null;
+      }>;
+    } | null;
+  },
+) {
+  assertSeparationOfDuties(
+    actorUserId,
+    adjustment.requestedById,
+    "Penyesuaian Stok",
+  );
+  if (adjustment.stockCount?.countedById) {
+    assertSeparationOfDuties(
+      actorUserId,
+      adjustment.stockCount.countedById,
+      "Penyesuaian Stok dari Stock Opname",
+    );
+  }
+  if (adjustment.stockCount?.createdById) {
+    assertSeparationOfDuties(
+      actorUserId,
+      adjustment.stockCount.createdById,
+      "Penyesuaian Stok dari Stock Opname",
+    );
+  }
+  if (adjustment.stockCount?.items) {
+    for (const scItem of adjustment.stockCount.items) {
+      if (scItem.countedById) {
+        assertSeparationOfDuties(
+          actorUserId,
+          scItem.countedById,
+          "Penyesuaian Stok dari Stock Opname",
+        );
+      }
+      if (scItem.recountedById) {
+        assertSeparationOfDuties(
+          actorUserId,
+          scItem.recountedById,
+          "Penyesuaian Stok dari Stock Opname",
+        );
+      }
+    }
+  }
+}
+
 export async function approveAndPostAdjustment(
   actor: AuthenticatedActor,
   id: string,
@@ -456,43 +509,7 @@ export async function approveAndPostAdjustment(
     }
 
     // Strict separation of duties: requester and any stock count performer cannot approve
-    assertSeparationOfDuties(
-      actor.userId,
-      existing.requestedById,
-      "Penyesuaian Stok",
-    );
-    if (existing.stockCount?.countedById) {
-      assertSeparationOfDuties(
-        actor.userId,
-        existing.stockCount.countedById,
-        "Penyesuaian Stok dari Stock Opname",
-      );
-    }
-    if (existing.stockCount?.createdById) {
-      assertSeparationOfDuties(
-        actor.userId,
-        existing.stockCount.createdById,
-        "Penyesuaian Stok dari Stock Opname",
-      );
-    }
-    if (existing.stockCount?.items) {
-      for (const scItem of existing.stockCount.items) {
-        if (scItem.countedById) {
-          assertSeparationOfDuties(
-            actor.userId,
-            scItem.countedById,
-            "Penyesuaian Stok dari Stock Opname",
-          );
-        }
-        if (scItem.recountedById) {
-          assertSeparationOfDuties(
-            actor.userId,
-            scItem.recountedById,
-            "Penyesuaian Stok dari Stock Opname",
-          );
-        }
-      }
-    }
+    assertAdjustmentSeparationOfDuties(actor.userId, existing);
 
     for (const item of existing.items) {
       const delta = decimalToNumber(item.qtyDelta);
@@ -579,6 +596,13 @@ export async function rejectAdjustment(
         warehouseId: true,
         status: true,
         requestedById: true,
+        stockCount: {
+          select: {
+            createdById: true,
+            countedById: true,
+            items: { select: { countedById: true, recountedById: true } },
+          },
+        },
       },
     });
 
@@ -594,11 +618,7 @@ export async function rejectAdjustment(
       );
     }
 
-    assertSeparationOfDuties(
-      actor.userId,
-      existing.requestedById,
-      "Penyesuaian Stok",
-    );
+    assertAdjustmentSeparationOfDuties(actor.userId, existing);
 
     const updated = await tx.inventoryAdjustment.update({
       where: { id: existing.id },

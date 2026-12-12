@@ -714,6 +714,111 @@ export async function createReturn(
             );
           }
         }
+      } else if (
+        !linkedShipmentItems &&
+        !linkedSalesOrderItems &&
+        reader.inventoryMovement &&
+        reader.returnOrderItem
+      ) {
+        // Re-verify unlinked customer return cap inside the warehouse FOR UPDATE lock
+        const totalDispatchedMap = new Map<string, number>();
+        if (typeof reader.inventoryMovement.groupBy === "function") {
+          const grouped = await reader.inventoryMovement.groupBy({
+            by: ["productId"],
+            where: {
+              warehouseId: warehouse.id,
+              productId: { in: productIds },
+              movementType: "OUTBOUND_DISPATCH",
+            },
+            _sum: { qtyDelta: true },
+          });
+          for (const g of grouped) {
+            totalDispatchedMap.set(
+              g.productId,
+              roundQty(Math.abs(decimalToNumber(g._sum.qtyDelta))),
+            );
+          }
+        } else if (typeof reader.inventoryMovement.findMany === "function") {
+          const dispatchMovements = await reader.inventoryMovement.findMany({
+            where: {
+              warehouseId: warehouse.id,
+              productId: { in: productIds },
+              movementType: "OUTBOUND_DISPATCH",
+            },
+            select: { productId: true, qtyDelta: true },
+          });
+          for (const m of dispatchMovements) {
+            totalDispatchedMap.set(
+              m.productId,
+              roundQty(
+                (totalDispatchedMap.get(m.productId) ?? 0) +
+                  Math.abs(decimalToNumber(m.qtyDelta)),
+              ),
+            );
+          }
+        }
+
+        const totalReturnedMap = new Map<string, number>();
+        if (typeof reader.returnOrderItem.groupBy === "function") {
+          const groupedRet = await reader.returnOrderItem.groupBy({
+            by: ["productId"],
+            where: {
+              returnOrder: {
+                warehouseId: warehouse.id,
+                type: "CUSTOMER_RETURN",
+                status: { not: "CANCELLED" },
+              },
+              productId: { in: productIds },
+            },
+            _sum: { returnedBaseQty: true },
+          });
+          for (const g of groupedRet) {
+            totalReturnedMap.set(
+              g.productId,
+              roundQty(decimalToNumber(g._sum.returnedBaseQty)),
+            );
+          }
+        } else if (typeof reader.returnOrderItem.findMany === "function") {
+          const freshRetItems = await reader.returnOrderItem.findMany({
+            where: {
+              returnOrder: {
+                warehouseId: warehouse.id,
+                type: "CUSTOMER_RETURN",
+                status: { not: "CANCELLED" },
+              },
+              productId: { in: productIds },
+            },
+            select: { productId: true, returnedBaseQty: true },
+          });
+          for (const r of freshRetItems) {
+            totalReturnedMap.set(
+              r.productId,
+              roundQty(
+                (totalReturnedMap.get(r.productId) ?? 0) +
+                  decimalToNumber(r.returnedBaseQty),
+              ),
+            );
+          }
+        }
+
+        for (const [prodId, reqQty] of requestedByProduct.entries()) {
+          const sku = productMap.get(prodId)?.sku ?? prodId;
+          const totalDispatched = totalDispatchedMap.get(prodId) ?? 0;
+          const totalReturned = totalReturnedMap.get(prodId) ?? 0;
+          const maxReturnable = roundQty(
+            Math.max(0, totalDispatched - totalReturned),
+          );
+          if (totalDispatched <= 0) {
+            throw validationError(
+              `Produk ${sku} belum pernah dikirim (dispatch) ke pelanggan dari gudang ini sehingga tidak dapat diretur.`,
+            );
+          }
+          if (reqQty > maxReturnable) {
+            throw validationError(
+              `Jumlah retur ${sku} (${reqQty}) melebihi total jumlah yang pernah dikirim dan belum diretur (${maxReturnable}).`,
+            );
+          }
+        }
       }
     }
 

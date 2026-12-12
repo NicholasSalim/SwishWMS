@@ -355,6 +355,23 @@ export async function createDeliveryOrder(
     const soItemMap = new Map(so.items.map((i) => [i.id, i]));
     const soItemIds = so.items.map((i) => i.id);
 
+    // Lock active reservations for this SO's items in deterministic order so
+    // concurrent reserve/release/DO operations cannot race on reservation balances.
+    if (
+      soItemIds.length > 0 &&
+      "$queryRaw" in tx &&
+      typeof tx.$queryRaw === "function"
+    ) {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "inventory_reservations"
+        WHERE "reference_type" = 'SALES_ORDER_ITEM'
+          AND "reference_id" = ANY(${soItemIds}::text[])
+          AND "status" = 'ACTIVE'
+        ORDER BY "id" ASC
+        FOR UPDATE
+      `;
+    }
+
     // Fetch active reservations and already-assigned open picking tasks to compute
     // unallocated reserved stock per reservation accurately.
     const [activeReservations, openPickingTasks] = await Promise.all([

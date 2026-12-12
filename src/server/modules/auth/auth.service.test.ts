@@ -199,11 +199,11 @@ describe("auth.service", () => {
 
   it("activates a pending employee account with a single-use token", async () => {
     const rawToken = "activation_token_1234567890abcdef";
-    const userUpdate = vi.fn().mockResolvedValue({});
+    const userUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
     const tokenUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
     const tx = {
       accountToken: { updateMany: tokenUpdateMany },
-      user: { update: userUpdate },
+      user: { updateMany: userUpdateMany },
       auditLog: { create: vi.fn().mockResolvedValue({}) },
     };
 
@@ -239,11 +239,80 @@ describe("auth.service", () => {
       where: { id: "tok-act-1", usedAt: null },
       data: { usedAt: fixedNow },
     });
-    expect(userUpdate).toHaveBeenCalledWith(
+    expect(userUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: { id: "user-new", status: "PENDING_ACTIVATION" },
         data: expect.objectContaining({ status: "ACTIVE" }),
       }),
     );
+  });
+
+  it("blocks self-service forgot-password while admin recovery pendingEmail is active", async () => {
+    const emailService = new InMemoryEmailService();
+    const db = {
+      $queryRaw: makeAllowAllRateLimit(),
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "user-1",
+          email: "compromised@company.co.id",
+          pendingEmail: "recovered@company.co.id",
+          fullName: "Andi",
+          status: "ACTIVE",
+        }),
+      },
+      $transaction: vi.fn(),
+    };
+
+    await requestPasswordReset(
+      { email: "compromised@company.co.id" },
+      meta,
+      {
+        db: db as never,
+        emailService,
+        appUrl: "https://wms.example.com",
+        now: () => fixedNow,
+      },
+    );
+
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(emailService.sent).toHaveLength(0);
+  });
+
+  it("rejects password reset token when targetEmail no longer matches user email or pendingEmail", async () => {
+    const rawToken = "stale_email_reset_token_1234567890";
+    const db = {
+      $queryRaw: makeAllowAllRateLimit(),
+      accountToken: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "tok-stale",
+          userId: "user-1",
+          type: "PASSWORD_RESET",
+          tokenHash: hashToken(rawToken),
+          targetEmail: "old@company.co.id",
+          usedAt: null,
+          expiresAt: new Date("2026-12-02T10:20:00.000Z"),
+          user: {
+            status: "ACTIVE",
+            email: "new@company.co.id",
+            pendingEmail: null,
+            fullName: "Andi",
+          },
+        }),
+      },
+    };
+
+    await expect(
+      resetPasswordWithToken(
+        { token: rawToken, password: "NewPassword#2026!" },
+        meta,
+        {
+          db: db as never,
+          emailService: new InMemoryEmailService(),
+          appUrl: "http://localhost:3000",
+          now: () => fixedNow,
+        },
+      ),
+    ).rejects.toThrow(AppError);
   });
 
   it("changes own password and revokes all other sessions", async () => {
@@ -362,7 +431,11 @@ describe("auth.service", () => {
       usedAt: null,
       expiresAt: new Date("2026-12-02T10:15:00.000Z"),
       targetEmail: "new@company.co.id",
-      user: { status: "PENDING_ACTIVATION", pendingEmail: null },
+      user: {
+        status: "PENDING_ACTIVATION",
+        email: "new@company.co.id",
+        pendingEmail: null,
+      },
     });
     expect(
       await isValidAccountToken(validToken, "ACCOUNT_ACTIVATION", deps),
