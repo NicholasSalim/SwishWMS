@@ -17,6 +17,7 @@ import {
   assertAuthorized,
   hasPermission,
   hasWarehouseAccess,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
 import {
@@ -29,18 +30,6 @@ import {
   type VerifyCheckingInput,
 } from "./outbound.schema";
 
-function resolveAllowedWarehouseIds(
-  actor: AuthenticatedActor,
-  requestedWarehouseId?: string,
-): string[] {
-  if (requestedWarehouseId) {
-    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
-      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
-    }
-    return [requestedWarehouseId];
-  }
-  return Array.from(actor.warehouseIds);
-}
 
 function assertCanReadDeliveryOrders(actor: AuthenticatedActor) {
   if (

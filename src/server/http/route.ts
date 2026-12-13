@@ -151,8 +151,18 @@ export function assertSameOrigin(request: Request): void {
 export async function parseJsonBody<T>(
   request: Request,
   schema: { parse: (data: unknown) => T },
-  maxBytes: number = MAX_JSON_BODY_BYTES,
+  maxBytesOrOptions:
+    | number
+    | { maxBytes?: number; allowEmpty?: boolean } = MAX_JSON_BODY_BYTES,
 ): Promise<T> {
+  const maxBytes =
+    typeof maxBytesOrOptions === "number"
+      ? maxBytesOrOptions
+      : (maxBytesOrOptions.maxBytes ?? MAX_JSON_BODY_BYTES);
+  const allowEmpty =
+    typeof maxBytesOrOptions === "object" &&
+    maxBytesOrOptions.allowEmpty === true;
+
   const contentLength = request.headers.get("content-length");
   if (contentLength) {
     const parsedLength = Number.parseInt(contentLength, 10);
@@ -181,10 +191,14 @@ export async function parseJsonBody<T>(
   }
 
   let raw: unknown;
-  try {
-    raw = JSON.parse(rawText);
-  } catch {
-    throw validationError("Format JSON permintaan tidak valid.");
+  if (allowEmpty && rawText.trim() === "") {
+    raw = {};
+  } else {
+    try {
+      raw = JSON.parse(rawText);
+    } catch {
+      throw validationError("Format JSON permintaan tidak valid.");
+    }
   }
 
   try {

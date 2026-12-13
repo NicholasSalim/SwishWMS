@@ -17,7 +17,17 @@ function checkDeepHealthRateLimit(ip: string): void {
   const existing = deepHealthBuckets.get(ip);
   if (!existing || existing.resetAt <= now) {
     if (deepHealthBuckets.size >= DEEP_HEALTH_MAX_BUCKETS) {
-      deepHealthBuckets.clear();
+      for (const [key, entry] of deepHealthBuckets.entries()) {
+        if (entry.resetAt <= now) {
+          deepHealthBuckets.delete(key);
+        }
+      }
+      if (deepHealthBuckets.size >= DEEP_HEALTH_MAX_BUCKETS) {
+        const oldestKey = deepHealthBuckets.keys().next().value;
+        if (oldestKey !== undefined) {
+          deepHealthBuckets.delete(oldestKey);
+        }
+      }
     }
     deepHealthBuckets.set(ip, { count: 1, resetAt: now + DEEP_HEALTH_WINDOW_MS });
     return;

@@ -35,7 +35,9 @@ export async function PATCH(
     const id = parseRouteId((await context.params).id);
     const input = await parseJsonBody(request, updateEmployeeSchema);
     const meta = extractRequestMeta(request);
-    const result = await updateEmployee(session.actor, id, input, meta);
+    const result = await updateEmployee(session.actor, id, input, meta, {
+      currentSessionId: session.sessionId,
+    });
     return NextResponse.json(result, { status: 200 });
   });
 }

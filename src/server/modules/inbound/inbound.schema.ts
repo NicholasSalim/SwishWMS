@@ -91,7 +91,7 @@ export const listPurchaseOrdersQuerySchema = z.object({
   supplierId: z.string().trim().optional(),
   status: poStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
@@ -129,7 +129,7 @@ export const listInboundDeliveriesQuerySchema = z.object({
   purchaseOrderId: z.string().trim().optional(),
   status: deliveryStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 

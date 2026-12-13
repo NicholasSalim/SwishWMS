@@ -85,7 +85,7 @@ export const listSalesOrdersQuerySchema = z.object({
   customerId: z.string().trim().min(1).max(64).optional(),
   status: salesOrderStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
@@ -166,7 +166,7 @@ export const listDeliveryOrdersQuerySchema = z.object({
   status: deliveryOrderStatusSchema.optional(),
   queue: z.enum(["packing"]).optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
@@ -177,7 +177,7 @@ export const listPickingTasksQuerySchema = z.object({
   deliveryOrderId: z.string().trim().min(1).max(64).optional(),
   status: pickingTaskStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
@@ -264,7 +264,7 @@ export const listShipmentsQuerySchema = z.object({
   warehouseId: z.string().trim().min(1).max(64).optional(),
   status: shipmentStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 

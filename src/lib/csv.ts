@@ -5,7 +5,7 @@
 
 export type CsvCell = string | number | boolean | null | undefined;
 
-const FORMULA_PREFIX = /^[\s]*[=+\-@]|^[\t\r]/;
+const FORMULA_PREFIX = /^[\s]*[=+\-@|]|^[\t\r]/;
 
 export function escapeCsvCell(value: CsvCell): string {
   if (value === null || value === undefined) {
@@ -15,7 +15,7 @@ export function escapeCsvCell(value: CsvCell): string {
   if (FORMULA_PREFIX.test(text)) {
     text = `'${text}`;
   }
-  if (/[",\r\n]/.test(text)) {
+  if (/[",\t\r\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }
   return text;

@@ -65,7 +65,6 @@ export function WarehousesClient({ canManage }: { canManage: boolean }) {
   const [loading, setLoading] = useState(true);
   const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
@@ -145,7 +144,6 @@ export function WarehousesClient({ canManage }: { canManage: boolean }) {
     }
 
     await runFor(wh.id, async (idempotencyKey) => {
-      setNotice(null);
       try {
         const res = await fetch(`/api/v1/warehouses/${wh.id}/toggle-active`, {
           method: "POST",
@@ -163,7 +161,7 @@ export function WarehousesClient({ canManage }: { canManage: boolean }) {
           toast.error(json.error?.message ?? messages.warehouses.toggleError);
           return;
         }
-        setNotice(json.message ?? "");
+        if (json.message) toast.success(json.message);
         await loadData(page);
       } catch {
         toast.error(messages.common.networkError);
@@ -189,7 +187,6 @@ export function WarehousesClient({ canManage }: { canManage: boolean }) {
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input

@@ -18,6 +18,7 @@ import {
   assertSeparationOfDuties,
   hasPermission,
   hasWarehouseAccess,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
 import {
@@ -29,18 +30,6 @@ import {
   type UpdatePurchaseOrderInput,
 } from "./inbound.schema";
 
-function resolveAllowedWarehouseIds(
-  actor: AuthenticatedActor,
-  requestedWarehouseId?: string,
-): string[] {
-  if (requestedWarehouseId) {
-    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
-      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
-    }
-    return [requestedWarehouseId];
-  }
-  return Array.from(actor.warehouseIds);
-}
 
 async function resolvePoItemsWithBaseQty(
   items: readonly PoItemInput[],
@@ -430,9 +419,7 @@ export async function updatePurchaseOrder(
     const po = await tx.purchaseOrder.update({
       where: { id },
       data: {
-        // Track the last editor of a DRAFT PO as the preparer for SoD enforcement
-        // (full creator/editor history is preserved in audit_logs).
-        createdById: actor.userId,
+        updatedById: actor.userId,
         ...(input.supplierId ? { supplierId: input.supplierId } : {}),
         ...(input.expectedDate !== undefined
           ? { expectedDate: input.expectedDate }
@@ -501,6 +488,9 @@ export async function approvePurchaseOrder(
     );
   }
   assertSeparationOfDuties(actor.userId, existing.createdById, "Purchase Order");
+  if (existing.updatedById) {
+    assertSeparationOfDuties(actor.userId, existing.updatedById, "Purchase Order");
+  }
   if (existing._count.items === 0) {
     throw validationError(
       "Purchase Order tanpa baris produk tidak dapat disetujui.",
@@ -520,7 +510,7 @@ export async function approvePurchaseOrder(
     ) {
       const fresh = await tx.purchaseOrder.findUnique({
         where: { id },
-        select: { status: true, createdById: true },
+        select: { status: true, createdById: true, updatedById: true },
       });
       if (!fresh || fresh.status !== "DRAFT") {
         throw validationError(
@@ -529,6 +519,9 @@ export async function approvePurchaseOrder(
       }
       if (fresh.createdById) {
         assertSeparationOfDuties(actor.userId, fresh.createdById, "Purchase Order");
+      }
+      if (fresh.updatedById) {
+        assertSeparationOfDuties(actor.userId, fresh.updatedById, "Purchase Order");
       }
     }
 

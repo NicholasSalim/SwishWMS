@@ -77,7 +77,6 @@ export function PartnerListClient({
   const [loading, setLoading] = useState(true);
   const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
@@ -152,7 +151,6 @@ export function PartnerListClient({
     if (!ok) return;
 
     await runFor(row.id, async (idempotencyKey) => {
-      setNotice(null);
       try {
         const res = await fetch(`${apiBase}/${row.id}/toggle-active`, {
           method: "POST",
@@ -170,7 +168,7 @@ export function PartnerListClient({
           toast.error(json.error?.message ?? copy.toggleError);
           return;
         }
-        setNotice(json.message ?? "");
+        if (json.message) toast.success(json.message);
         await loadData(page);
       } catch {
         toast.error(messages.common.networkError);
@@ -194,7 +192,6 @@ export function PartnerListClient({
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input

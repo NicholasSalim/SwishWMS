@@ -73,7 +73,6 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
   const [loading, setLoading] = useState(true);
   const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
@@ -165,7 +164,6 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
     if (!ok) return;
 
     await runFor(product.id, async (idempotencyKey) => {
-      setNotice(null);
       try {
         const res = await fetch(`/api/v1/products/${product.id}/toggle-active`, {
           method: "POST",
@@ -183,7 +181,7 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
           toast.error(json.error?.message ?? messages.products.toggleError);
           return;
         }
-        setNotice(json.message ?? "");
+        if (json.message) toast.success(json.message);
         await loadData(page);
       } catch {
         toast.error(messages.common.networkError);
@@ -218,7 +216,6 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <Input

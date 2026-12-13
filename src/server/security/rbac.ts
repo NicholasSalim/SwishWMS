@@ -31,6 +31,19 @@ export function hasWarehouseAccess(
   return actor.warehouseIds.has(warehouseId);
 }
 
+export function resolveAllowedWarehouseIds(
+  actor: AuthenticatedActor,
+  requestedWarehouseId?: string,
+): string[] {
+  if (requestedWarehouseId) {
+    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
+      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
+    }
+    return [requestedWarehouseId];
+  }
+  return Array.from(actor.warehouseIds);
+}
+
 export function assertAuthorized(
   actor: AuthenticatedActor | null | undefined,
   check: AuthorizationCheck,

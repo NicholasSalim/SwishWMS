@@ -1,5 +1,4 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { forbiddenError } from "@/lib/errors";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
 import {
   computeAvailableQty,
@@ -9,7 +8,7 @@ import {
 import {
   assertAuthorized,
   hasPermission,
-  hasWarehouseAccess,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
 import type {
@@ -20,18 +19,6 @@ import type {
   UserActivityReportQuery,
 } from "./reports.schema";
 
-function resolveAllowedWarehouseIds(
-  actor: AuthenticatedActor,
-  requestedWarehouseId?: string,
-): string[] {
-  if (requestedWarehouseId) {
-    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
-      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
-    }
-    return [requestedWarehouseId];
-  }
-  return Array.from(actor.warehouseIds);
-}
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

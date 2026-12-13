@@ -18,6 +18,7 @@ import {
   assertAuthorized,
   hasPermission,
   hasWarehouseAccess,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
 import {
@@ -26,18 +27,6 @@ import {
   type ListTransfersQuery,
 } from "./inventory-control.schema";
 
-function resolveAllowedWarehouseIds(
-  actor: AuthenticatedActor,
-  requestedWarehouseId?: string,
-): string[] {
-  if (requestedWarehouseId) {
-    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
-      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
-    }
-    return [requestedWarehouseId];
-  }
-  return Array.from(actor.warehouseIds);
-}
 
 function assertCanReadTransfers(actor: AuthenticatedActor) {
   if (

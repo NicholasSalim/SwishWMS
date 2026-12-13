@@ -468,7 +468,7 @@ export async function resetPasswordWithToken(
   });
 
   await emailService.send({
-    to: tokenRecord.user.email,
+    to: promotePendingEmail ?? tokenRecord.user.email,
     subject: "SwishWMS — Kata Sandi Anda Telah Diubah",
     text: [
       `Halo ${tokenRecord.user.fullName},`,

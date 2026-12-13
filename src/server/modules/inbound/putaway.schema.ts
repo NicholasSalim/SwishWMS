@@ -26,7 +26,7 @@ export const listPutawayTasksQuerySchema = z.object({
   warehouseId: z.string().trim().optional(),
   status: z.enum(PUTAWAY_STATUS_VALUES).optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 

@@ -1,9 +1,9 @@
-import { validationError } from "@/lib/errors";
 import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
   handleApiRoute,
+  parseJsonBody,
   parseRouteId,
   requireSession,
 } from "@/server/http/route";
@@ -20,33 +20,21 @@ export async function POST(
     const { id } = await context.params;
     const soId = parseRouteId(id);
 
-    let rawBody: unknown = {};
-    const text = await request.text();
-    if (text.trim() !== "") {
-      try {
-        rawBody = JSON.parse(text);
-      } catch {
-        throw validationError("Format JSON pada body permintaan tidak valid.");
-      }
-    }
-    const parsed = approveSalesOrderSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      throw validationError(
-        parsed.error.issues[0]?.message ?? "Payload persetujuan tidak valid.",
-      );
-    }
+    const parsed = await parseJsonBody(request, approveSalesOrderSchema, {
+      allowEmpty: true,
+    });
 
     return withIdempotency(
       {
         request,
         actorId: session.actor.userId,
-        requestPayload: { id: soId, ...parsed.data },
+        requestPayload: { id: soId, ...parsed },
       },
       async () => {
         const result = await approveSalesOrder(
           session.actor,
           soId,
-          parsed.data,
+          parsed,
           extractRequestMeta(request),
         );
         return { status: 200, body: result };

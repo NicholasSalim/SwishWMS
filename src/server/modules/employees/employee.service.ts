@@ -15,7 +15,10 @@ import {
   assertAuthorized,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
-import { revokeAllUserSessions } from "@/server/security/session";
+import {
+  revokeAllUserSessions,
+  revokeOtherUserSessions,
+} from "@/server/security/session";
 import { generateOpaqueToken, hashToken } from "@/server/security/tokens";
 import type {
   AdminRecoverEmployeeInput,
@@ -377,7 +380,7 @@ export async function updateEmployee(
   employeeId: string,
   input: UpdateEmployeeInput,
   meta: RequestMeta,
-  partialDeps?: Partial<EmployeeServiceDeps>,
+  partialDeps?: Partial<EmployeeServiceDeps> & { currentSessionId?: string },
 ) {
   assertAuthorized(actor, { permission: "employee:update" });
   const { db, emailService, now } = resolveDeps(partialDeps);
@@ -484,11 +487,23 @@ export async function updateEmployee(
         });
       }
 
-      if (emailChanged && employeeId !== actor.userId) {
-        await revokeAllUserSessions(employeeId, "EMAIL_CHANGED", {
-          now: currentTime,
-          db: tx,
-        });
+      if (emailChanged) {
+        if (employeeId !== actor.userId) {
+          await revokeAllUserSessions(employeeId, "EMAIL_CHANGED", {
+            now: currentTime,
+            db: tx,
+          });
+        } else if (partialDeps?.currentSessionId) {
+          await revokeOtherUserSessions(
+            employeeId,
+            partialDeps.currentSessionId,
+            "EMAIL_CHANGED",
+            {
+              now: currentTime,
+              db: tx,
+            },
+          );
+        }
       }
 
       await writeAuditLog(

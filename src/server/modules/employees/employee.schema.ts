@@ -65,7 +65,7 @@ export const listEmployeesQuerySchema = z.object({
   status: z
     .enum(["PENDING_ACTIVATION", "ACTIVE", "DEACTIVATED"])
     .optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 

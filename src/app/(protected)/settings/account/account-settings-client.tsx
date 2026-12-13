@@ -94,11 +94,14 @@ export function AccountSettingsClient({
       return;
     }
 
-    await runPasswordSubmit(async () => {
+    await runPasswordSubmit(async (idempotencyKey) => {
       try {
         const response = await fetch("/api/v1/auth/change-password", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": idempotencyKey,
+          },
           body: JSON.stringify({ currentPassword, newPassword }),
         });
 

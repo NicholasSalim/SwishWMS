@@ -103,7 +103,7 @@ export const listAdjustmentsQuerySchema = z.object({
   warehouseId: z.string().trim().min(1).max(64).optional(),
   status: adjustmentStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type ListAdjustmentsQuery = z.infer<typeof listAdjustmentsQuerySchema>;
@@ -166,7 +166,7 @@ export const listStockCountsQuerySchema = z.object({
   type: stockCountTypeSchema.optional(),
   status: stockCountStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type ListStockCountsQuery = z.infer<typeof listStockCountsQuerySchema>;
@@ -199,7 +199,7 @@ export const listTransfersQuerySchema = z.object({
   warehouseId: z.string().trim().min(1).max(64).optional(),
   status: transferStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type ListTransfersQuery = z.infer<typeof listTransfersQuerySchema>;
@@ -253,7 +253,7 @@ export const listReturnsQuerySchema = z.object({
   type: returnTypeSchema.optional(),
   status: returnStatusSchema.optional(),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type ListReturnsQuery = z.infer<typeof listReturnsQuerySchema>;

@@ -79,7 +79,7 @@ export const toggleActiveSchema = z.object({
 export const listWarehousesQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   isActive: booleanQuerySchema,
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
@@ -134,7 +134,7 @@ export const listLocationsQuerySchema = z.object({
   type: z.enum(LOCATION_TYPES).optional(),
   isActive: booleanQuerySchema,
   parentId: z.string().trim().max(64).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 

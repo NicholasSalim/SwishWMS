@@ -21,7 +21,7 @@ export const stockReportQuerySchema = z.object({
     .optional()
     .transform((v) => v === "true"),
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type StockReportQuery = z.infer<typeof stockReportQuerySchema>;
@@ -33,7 +33,7 @@ export const movementReportQuerySchema = z.object({
   dateFrom: optionalDateSchema,
   dateTo: optionalDateSchema,
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type MovementReportQuery = z.infer<typeof movementReportQuerySchema>;
@@ -51,9 +51,9 @@ export const exceptionsReportQuerySchema = z.object({
   warehouseId: z.string().trim().min(1).max(64).optional(),
   dateFrom: optionalDateSchema,
   dateTo: optionalDateSchema,
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
-  discrepancyPage: z.coerce.number().int().min(1).default(1),
+  discrepancyPage: z.coerce.number().int().min(1).max(10000).default(1),
   discrepancyPageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type ExceptionsReportQuery = z.infer<typeof exceptionsReportQuerySchema>;
@@ -63,7 +63,7 @@ export const userActivityReportQuerySchema = z.object({
   dateFrom: optionalDateSchema,
   dateTo: optionalDateSchema,
   search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type UserActivityReportQuery = z.infer<

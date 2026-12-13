@@ -19,6 +19,7 @@ import {
   assertSeparationOfDuties,
   hasPermission,
   hasWarehouseAccess,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
 import {
@@ -63,18 +64,6 @@ function assertCanReadDiscrepancies(actor: AuthenticatedActor): void {
   }
 }
 
-function resolveAllowedWarehouseIds(
-  actor: AuthenticatedActor,
-  requestedWarehouseId?: string,
-): string[] {
-  if (requestedWarehouseId) {
-    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
-      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
-    }
-    return [requestedWarehouseId];
-  }
-  return Array.from(actor.warehouseIds);
-}
 
 export async function listReceivings(
   actor: AuthenticatedActor,
@@ -1139,6 +1128,7 @@ export async function createDiscrepancy(
         select: {
           status: true,
           discrepancies: {
+            where: { status: { in: ["OPEN", "APPROVED"] } },
             select: { productId: true, type: true, status: true },
           },
         },

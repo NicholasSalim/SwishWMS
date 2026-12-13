@@ -21,6 +21,7 @@ import {
   assertSeparationOfDuties,
   hasPermission,
   hasWarehouseAccess,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
 import {
@@ -34,18 +35,6 @@ import {
   type UpdateSalesOrderInput,
 } from "./outbound.schema";
 
-function resolveAllowedWarehouseIds(
-  actor: AuthenticatedActor,
-  requestedWarehouseId?: string,
-): string[] {
-  if (requestedWarehouseId) {
-    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
-      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
-    }
-    return [requestedWarehouseId];
-  }
-  return Array.from(actor.warehouseIds);
-}
 
 async function resolveSoItemsWithBaseQty(
   items: readonly SoItemInput[],
@@ -852,9 +841,7 @@ export async function updateSalesOrder(
     const so = await tx.salesOrder.update({
       where: { id },
       data: {
-        // Track the last editor of a DRAFT SO as the preparer for SoD enforcement
-        // (full creator/editor history is preserved in audit_logs).
-        createdById: actor.userId,
+        updatedById: actor.userId,
         ...(input.customerId ? { customerId: input.customerId } : {}),
         ...(input.expectedDate !== undefined
           ? {
@@ -947,6 +934,9 @@ export async function approveSalesOrder(
     );
   }
   assertSeparationOfDuties(actor.userId, existing.createdById, "Sales Order");
+  if (existing.updatedById) {
+    assertSeparationOfDuties(actor.userId, existing.updatedById, "Sales Order");
+  }
   if (existing.items.length === 0) {
     throw validationError(
       "Sales Order tanpa baris produk tidak dapat disetujui.",
@@ -976,6 +966,9 @@ export async function approveSalesOrder(
       );
     }
     assertSeparationOfDuties(actor.userId, lockedSo.createdById, "Sales Order");
+    if (lockedSo.updatedById) {
+      assertSeparationOfDuties(actor.userId, lockedSo.updatedById, "Sales Order");
+    }
     if (lockedSo.items.length === 0) {
       throw validationError(
         "Sales Order tanpa baris produk tidak dapat disetujui.",

@@ -16,6 +16,9 @@ describe("csv utilities", () => {
     expect(escapeCsvCell("+1+1")).toBe("'+1+1");
     expect(escapeCsvCell("-10")).toBe("'-10");
     expect(escapeCsvCell("@cmd")).toBe("'@cmd");
+    expect(escapeCsvCell("|calc")).toBe("'|calc");
+    expect(escapeCsvCell("a\tb")).toBe('"a\tb"');
+    expect(escapeCsvCell("\t=1+1")).toBe('"\'\t=1+1"');
   });
 
   it("prefixes output with UTF-8 BOM and joins lines with CRLF", () => {

@@ -3,6 +3,7 @@ import {
   assertSameOrigin,
   extractRequestMeta,
   handleApiRoute,
+  parseJsonBody,
   parseRouteId,
   requireSession,
 } from "@/server/http/route";
@@ -18,13 +19,9 @@ export async function POST(
     const session = await requireSession();
     const { id } = await context.params;
     const receivingId = parseRouteId(id);
-    let raw: unknown = {};
-    try {
-      raw = await request.json();
-    } catch {
-      raw = {};
-    }
-    const parsed = confirmGrnSchema.parse(raw ?? {});
+    const parsed = await parseJsonBody(request, confirmGrnSchema, {
+      allowEmpty: true,
+    });
     return withIdempotency(
       { request, actorId: session.actor.userId, requestPayload: parsed },
       async () => {

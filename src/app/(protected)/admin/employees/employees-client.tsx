@@ -91,7 +91,6 @@ export function EmployeesClient({
   const [loading, setLoading] = useState(true);
   const { busyKey: pendingActionId, runFor } = useKeyedSubmitLock();
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const statusLabels: Record<EmployeeRow["status"], string> = {
     ACTIVE: messages.employees.statusActive,
@@ -174,11 +173,11 @@ export function EmployeesClient({
     if (!ok) {
       return;
     }
-    await runFor(emp.id, async () => {
-      setNotice(null);
+    await runFor(emp.id, async (idempotencyKey) => {
       try {
         const res = await fetch(`/api/v1/employees/${emp.id}/deactivate`, {
           method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
         });
         const json = (await res.json()) as {
           message?: string;
@@ -188,7 +187,7 @@ export function EmployeesClient({
           toast.error(json.error?.message ?? messages.employees.deactivateError);
           return;
         }
-        setNotice(json.message ?? messages.employees.deactivateSuccess);
+        toast.success(json.message ?? messages.employees.deactivateSuccess);
         await loadData(page);
       } catch {
         toast.error(messages.common.networkError);
@@ -209,11 +208,11 @@ export function EmployeesClient({
     if (!ok) {
       return;
     }
-    await runFor(emp.id, async () => {
-      setNotice(null);
+    await runFor(emp.id, async (idempotencyKey) => {
       try {
         const res = await fetch(`/api/v1/employees/${emp.id}/reactivate`, {
           method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
         });
         const json = (await res.json()) as {
           message?: string;
@@ -223,7 +222,7 @@ export function EmployeesClient({
           toast.error(json.error?.message ?? messages.employees.reactivateError);
           return;
         }
-        setNotice(json.message ?? messages.employees.reactivateSuccess);
+        toast.success(json.message ?? messages.employees.reactivateSuccess);
         await loadData(page);
       } catch {
         toast.error(messages.common.networkError);
@@ -244,11 +243,11 @@ export function EmployeesClient({
     if (!ok) {
       return;
     }
-    await runFor(emp.id, async () => {
-      setNotice(null);
+    await runFor(emp.id, async (idempotencyKey) => {
       try {
         const res = await fetch(`/api/v1/employees/${emp.id}/revoke-sessions`, {
           method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
         });
         const json = (await res.json()) as {
           message?: string;
@@ -258,7 +257,7 @@ export function EmployeesClient({
           toast.error(json.error?.message ?? messages.employees.revokeError);
           return;
         }
-        setNotice(json.message ?? messages.employees.revokeSuccess);
+        toast.success(json.message ?? messages.employees.revokeSuccess);
         await loadData(page);
       } catch {
         toast.error(messages.common.networkError);
@@ -284,7 +283,6 @@ export function EmployeesClient({
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input

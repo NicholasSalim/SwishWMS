@@ -234,6 +234,7 @@ model User {
   requestedAdjustments   InventoryAdjustment[]  @relation("AdjustmentRequester")
   approvedAdjustments    InventoryAdjustment[]  @relation("AdjustmentApprover")
   createdPurchaseOrders  PurchaseOrder[]        @relation("PoCreator")
+  updatedPurchaseOrders  PurchaseOrder[]        @relation("PoUpdater")
   approvedPurchaseOrders PurchaseOrder[]        @relation("PoApprover")
   registeredDeliveries   InboundDelivery[]      @relation("DeliveryRegistrar")
   receivings             Receiving[]            @relation("ReceivingOperator")
@@ -243,6 +244,7 @@ model User {
   assignedPutaways       PutawayTask[]          @relation("PutawayAssignee")
   completedPutaways      PutawayTask[]          @relation("PutawayCompleter")
   createdSalesOrders     SalesOrder[]           @relation("SoCreator")
+  updatedSalesOrders     SalesOrder[]           @relation("SoUpdater")
   approvedSalesOrders    SalesOrder[]           @relation("SoApprover")
   createdDeliveryOrders  DeliveryOrder[]        @relation("DoCreator")
   checkedDeliveryOrders  DeliveryOrder[]        @relation("DoChecker")
@@ -773,6 +775,7 @@ model PurchaseOrder {
   expectedDate DateTime?           @map("expected_date")
   notes        String?
   createdById  String              @map("created_by_id")
+  updatedById  String?             @map("updated_by_id")
   approvedById String?             @map("approved_by_id")
   approvedAt   DateTime?           @map("approved_at")
   cancelledAt  DateTime?           @map("cancelled_at")
@@ -782,6 +785,7 @@ model PurchaseOrder {
   warehouse  Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   supplier   Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   createdBy  User                @relation("PoCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy  User?               @relation("PoUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
   approvedBy User?               @relation("PoApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   items      PurchaseOrderItem[]
   deliveries InboundDelivery[]
@@ -981,6 +985,7 @@ model SalesOrder {
   customerPoRef String?          @map("customer_po_ref")
   notes         String?
   createdById   String           @map("created_by_id")
+  updatedById   String?          @map("updated_by_id")
   approvedById  String?          @map("approved_by_id")
   approvedAt    DateTime?        @map("approved_at")
   cancelledAt   DateTime?        @map("cancelled_at")
@@ -990,6 +995,7 @@ model SalesOrder {
   warehouse      Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   customer       Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
   createdBy      User             @relation("SoCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy      User?            @relation("SoUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
   approvedBy     User?            @relation("SoApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   items          SalesOrderItem[]
   deliveryOrders DeliveryOrder[]

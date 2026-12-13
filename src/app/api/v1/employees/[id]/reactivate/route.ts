@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
@@ -17,7 +17,17 @@ export async function POST(
     const session = await requireSession();
     const id = parseRouteId((await context.params).id);
     const meta = extractRequestMeta(request);
-    const result = await reactivateEmployee(session.actor, id, meta);
-    return NextResponse.json(result, { status: 200 });
+    return withIdempotency(
+      {
+        request,
+        actorId: session.actor.userId,
+        action: `POST /api/v1/employees/${id}/reactivate`,
+        requestPayload: { id },
+      },
+      async () => {
+        const result = await reactivateEmployee(session.actor, id, meta);
+        return { status: 200, body: result };
+      },
+    );
   });
 }

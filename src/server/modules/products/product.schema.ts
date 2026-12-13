@@ -56,7 +56,7 @@ export const updateCategorySchema = z.object({
 export const listCategoriesQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   isActive: booleanQuerySchema,
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
@@ -126,7 +126,7 @@ export const listProductsQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   categoryId: z.string().trim().max(64).optional(),
   isActive: booleanQuerySchema,
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 

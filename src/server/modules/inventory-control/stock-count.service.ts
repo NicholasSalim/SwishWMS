@@ -18,6 +18,7 @@ import {
   assertSeparationOfDuties,
   hasPermission,
   hasWarehouseAccess,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
 import {
@@ -32,18 +33,6 @@ import {
   type RequestRecountInput,
 } from "./inventory-control.schema";
 
-function resolveAllowedWarehouseIds(
-  actor: AuthenticatedActor,
-  requestedWarehouseId?: string,
-): string[] {
-  if (requestedWarehouseId) {
-    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
-      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
-    }
-    return [requestedWarehouseId];
-  }
-  return Array.from(actor.warehouseIds);
-}
 
 function assertCanReadStockCounts(actor: AuthenticatedActor) {
   if (
@@ -173,10 +162,8 @@ export async function getStockCountById(
   }
 
   // Blind count hides expected & variance quantities while IN_PROGRESS, and also
-  // during PENDING_REVIEW for counters who lack approval/investigation permissions.
-  const canViewBlindSystemQty =
-    hasPermission(actor, "stock_count:approve") ||
-    hasPermission(actor, "discrepancy:investigate");
+  // during PENDING_REVIEW for anyone who lacks stock_count:approve (supervisors/managers).
+  const canViewBlindSystemQty = hasPermission(actor, "stock_count:approve");
   const hideSystemQty =
     count.isBlind &&
     (count.status === "IN_PROGRESS" ||

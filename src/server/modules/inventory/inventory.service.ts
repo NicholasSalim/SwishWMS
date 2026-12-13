@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import {
-  forbiddenError,
   notFoundError,
   validationError,
 } from "@/lib/errors";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
 import {
   assertAuthorized,
-  hasWarehouseAccess,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
 import {
@@ -562,18 +561,6 @@ export async function consumeReservation(
   });
 }
 
-function resolveAllowedWarehouseIds(
-  actor: AuthenticatedActor,
-  requestedWarehouseId?: string,
-): string[] {
-  if (requestedWarehouseId) {
-    if (!hasWarehouseAccess(actor, requestedWarehouseId)) {
-      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
-    }
-    return [requestedWarehouseId];
-  }
-  return Array.from(actor.warehouseIds);
-}
 
 export async function listInventoryBalances(
   actor: AuthenticatedActor,
