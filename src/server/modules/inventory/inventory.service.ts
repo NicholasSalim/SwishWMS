@@ -5,6 +5,7 @@ import {
   validationError,
 } from "@/lib/errors";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { buildPaginationMeta, isUniqueConstraintError, normalizePagination } from "@/server/db/utils";
 import {
   assertAuthorized,
   resolveAllowedWarehouseIds,
@@ -45,15 +46,6 @@ export function computeAvailableQty(
 ): number {
   if (status !== "AVAILABLE") return 0;
   return roundQty(Math.max(0, qtyOnHand - qtyReserved));
-}
-
-function isUniqueConstraintError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: string }).code === "P2002"
-  );
 }
 
 async function assertLocationBelongsToWarehouse(
@@ -573,8 +565,7 @@ export async function listInventoryBalances(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
@@ -586,7 +577,7 @@ export async function listInventoryBalances(
         totalQuarantine: 0,
         totalDamaged: 0,
       },
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -707,12 +698,7 @@ export async function listInventoryBalances(
       totalQuarantine,
       totalDamaged,
     },
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 
@@ -727,13 +713,12 @@ export async function listInventoryMovements(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
       movements: [],
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -810,11 +795,6 @@ export async function listInventoryMovements(
       actor: row.actor,
       createdAt: row.createdAt,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }

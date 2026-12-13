@@ -6,6 +6,7 @@ import {
 } from "@/lib/errors";
 import { assertValidQtyForUom } from "@/lib/uom";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { normalizePagination, buildPaginationMeta } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
 import { nextDocumentCode } from "@/server/modules/documents/sequence.service";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/server/modules/inventory/inventory.service";
 import { writeAuditLog } from "@/server/security/audit";
 import {
+  assertAnyPermission,
   assertAuthorized,
   assertSeparationOfDuties,
   hasPermission,
@@ -35,13 +37,7 @@ import {
 
 
 function assertCanReadStockCounts(actor: AuthenticatedActor) {
-  if (
-    !hasPermission(actor, "inventory:read") &&
-    !hasPermission(actor, "stock_count:execute") &&
-    !hasPermission(actor, "stock_count:approve")
-  ) {
-    throw forbiddenError("Anda tidak memiliki izin untuk melihat stock opname.");
-  }
+  assertAnyPermission(actor, ["inventory:read", "stock_count:execute", "stock_count:approve"], "Anda tidak memiliki izin untuk melihat stock opname.");
 }
 
 async function lockStockCountRow(tx: Prisma.TransactionClient, id: string) {
@@ -63,13 +59,12 @@ export async function listStockCounts(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
       stockCounts: [],
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -118,12 +113,7 @@ export async function listStockCounts(
       completedAt: row.completedAt,
       createdAt: row.createdAt,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 

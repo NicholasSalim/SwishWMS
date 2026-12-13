@@ -6,6 +6,7 @@ import {
   validationError,
 } from "@/lib/errors";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { buildPaginationMeta, isUniqueConstraintError, normalizePagination } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
 import { writeAuditLog } from "@/server/security/audit";
 import {
@@ -32,15 +33,6 @@ export const LOCATION_LEVEL_RANK: Record<LocationLevelValue, number> = {
   BIN: 4,
 };
 
-function isUniqueConstraintError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: string }).code === "P2002"
-  );
-}
-
 function assertWarehouseReadAccess(
   actor: AuthenticatedActor,
   warehouseId: string,
@@ -61,8 +53,7 @@ export async function listWarehouses(
 ) {
   assertAuthorized(actor, { permission: "warehouse:read" });
 
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
   const canViewAll = hasPermission(actor, "warehouse:manage");
 
   const where = {
@@ -115,12 +106,7 @@ export async function listWarehouses(
       locationsCount: w._count.locations,
       usersCount: w._count.users,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 
@@ -370,8 +356,7 @@ export async function listLocations(
     throw notFoundError("Gudang tidak ditemukan.");
   }
 
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   const where = {
     warehouseId,
@@ -431,12 +416,7 @@ export async function listLocations(
       parent: loc.parent,
       childrenCount: loc._count.children,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 

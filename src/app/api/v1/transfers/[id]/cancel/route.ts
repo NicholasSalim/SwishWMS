@@ -1,32 +1,9 @@
-import { withIdempotency } from "@/server/http/idempotency";
-import {
-  assertSameOrigin,
-  extractRequestMeta,
-  handleApiRoute,
-  parseRouteId,
-  requireSession,
-} from "@/server/http/route";
+import { handleIdempotentPost, type IdRouteContext } from "@/server/http/route";
 import { cancelTransfer } from "@/server/modules/inventory-control/transfer.service";
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    assertSameOrigin(request);
-    const session = await requireSession();
-    const { id } = await context.params;
-    const transferId = parseRouteId(id);
-    return withIdempotency(
-      { request, actorId: session.actor.userId, requestPayload: { id: transferId, action: "cancel" } },
-      async () => {
-        const cancelled = await cancelTransfer(
-          session.actor,
-          transferId,
-          extractRequestMeta(request),
-        );
-        return { status: 200, body: { transfer: cancelled } };
-      },
-    );
-  });
+export async function POST(request: Request, context: IdRouteContext) {
+  return handleIdempotentPost(request, { context }, async ({ actor, id, meta }) => ({
+    status: 200,
+    body: { transfer: await cancelTransfer(actor, id, meta) },
+  }));
 }

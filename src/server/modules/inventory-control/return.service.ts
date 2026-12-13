@@ -6,6 +6,7 @@ import {
 } from "@/lib/errors";
 import { assertValidQtyForUom } from "@/lib/uom";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { normalizePagination, buildPaginationMeta } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
 import { nextDocumentCode } from "@/server/modules/documents/sequence.service";
 import {
@@ -15,8 +16,8 @@ import {
 } from "@/server/modules/inventory/inventory.service";
 import { writeAuditLog } from "@/server/security/audit";
 import {
+  assertAnyPermission,
   assertAuthorized,
-  hasPermission,
   hasWarehouseAccess,
   resolveAllowedWarehouseIds,
   type AuthenticatedActor,
@@ -140,12 +141,7 @@ async function assertUnlinkedCustomerReturnCap(
 }
 
 function assertCanReadReturns(actor: AuthenticatedActor) {
-  if (
-    !hasPermission(actor, "inventory:read") &&
-    !hasPermission(actor, "return:manage")
-  ) {
-    throw forbiddenError("Anda tidak memiliki izin untuk melihat retur barang.");
-  }
+  assertAnyPermission(actor, ["inventory:read", "return:manage"], "Anda tidak memiliki izin untuk melihat retur barang.");
 }
 
 async function lockReturnRow(tx: Prisma.TransactionClient, id: string) {
@@ -188,13 +184,12 @@ export async function listReturns(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
       returns: [],
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -247,12 +242,7 @@ export async function listReturns(
       completedAt: row.completedAt,
       createdAt: row.createdAt,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 

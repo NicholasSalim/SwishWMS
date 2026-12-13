@@ -1,11 +1,8 @@
-import { NextResponse } from "next/server";
 import {
-  assertSameOrigin,
-  extractRequestMeta,
-  handleApiRoute,
-  parseJsonBody,
+  handleAuthGet,
+  handleAuthMutation,
   parseRouteId,
-  requireSession,
+  type IdRouteContext,
 } from "@/server/http/route";
 import { updatePurchaseOrderSchema } from "@/server/modules/inbound/inbound.schema";
 import {
@@ -13,36 +10,21 @@ import {
   updatePurchaseOrder,
 } from "@/server/modules/inbound/po.service";
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    const session = await requireSession();
-    const { id } = await context.params;
-    const purchaseOrder = await getPurchaseOrderById(
-      session.actor,
-      parseRouteId(id),
-    );
-    return NextResponse.json({ purchaseOrder });
-  });
+export async function GET(_request: Request, context: IdRouteContext) {
+  return handleAuthGet(async (actor) => ({
+    purchaseOrder: await getPurchaseOrderById(
+      actor,
+      parseRouteId((await context.params).id),
+    ),
+  }));
 }
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    assertSameOrigin(request);
-    const session = await requireSession();
-    const { id } = await context.params;
-    const body = await parseJsonBody(request, updatePurchaseOrderSchema);
-    const updated = await updatePurchaseOrder(
-      session.actor,
-      parseRouteId(id),
-      body,
-      extractRequestMeta(request),
-    );
-    return NextResponse.json({ purchaseOrder: updated });
-  });
+export async function PATCH(request: Request, context: IdRouteContext) {
+  return handleAuthMutation(
+    request,
+    { context, schema: updatePurchaseOrderSchema },
+    async ({ actor, id, body, meta }) => ({
+      purchaseOrder: await updatePurchaseOrder(actor, id, body, meta),
+    }),
+  );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { InventoryTabs } from "@/components/inventory/inventory-tabs";
@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   RETURN_STATUS_VALUES,
@@ -31,8 +32,6 @@ interface ReturnRow {
   createdAt: string;
 }
 
-const PAGE_SIZE = 25;
-
 export function ReturnsClient({
   warehouses,
   canManage,
@@ -41,66 +40,24 @@ export function ReturnsClient({
   canManage: boolean;
 }) {
   const { messages } = useAppPreferences();
-  const [rows, setRows] = useState<ReturnRow[]>([]);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const reqSeqRef = useRef(0);
-
-  const loadData = useCallback(async () => {
-    const seq = ++reqSeqRef.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        pageSize: String(PAGE_SIZE),
-      });
-      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-      if (warehouseFilter) params.set("warehouseId", warehouseFilter);
-      if (statusFilter) params.set("status", statusFilter);
-
-      const res = await fetch(`/api/v1/returns?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (seq !== reqSeqRef.current) return;
-      if (!res.ok) {
-        setError(data?.error?.message ?? messagesRef.current.inventoryControl.retLoadError);
-        return;
-      }
-      setRows(data.returns ?? []);
-      setPagination(
-        data.pagination ?? { page, pageSize: PAGE_SIZE, total: 0, totalPages: 1 },
-      );
-    } catch {
-      if (seq !== reqSeqRef.current) return;
-      setError(messagesRef.current.common.networkError);
-    } finally {
-      if (seq === reqSeqRef.current) setLoading(false);
-    }
-  }, [page, debouncedSearch, warehouseFilter, statusFilter]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, warehouseFilter, statusFilter]);
+  const { rows, pagination, setPage, loading, error } =
+    usePaginatedList<ReturnRow>({
+      endpoint: "/api/v1/returns",
+      dataKey: "returns",
+      filters: {
+        search: debouncedSearch,
+        warehouseId: warehouseFilter,
+        status: statusFilter,
+      },
+      fallbackError: messages.inventoryControl.retLoadError,
+      networkError: messages.common.networkError,
+      autoRefresh: false,
+    });
 
   return (
     <div className="space-y-6">

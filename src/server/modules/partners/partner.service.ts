@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { conflictError, notFoundError } from "@/lib/errors";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { buildPaginationMeta, isUniqueConstraintError, normalizePagination } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
 import { writeAuditLog } from "@/server/security/audit";
 import {
@@ -34,15 +35,6 @@ const PARTNER_META: Record<
     labelId: "Pelanggan",
   },
 };
-
-function isUniqueConstraintError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: string }).code === "P2002"
-  );
-}
 
 interface PartnerRow {
   id: string;
@@ -123,8 +115,7 @@ export async function listPartners(
 ) {
   assertAuthorized(actor, { permission: "master_data:read" });
 
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   const where = {
     ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
@@ -159,12 +150,7 @@ export async function listPartners(
 
   return {
     items: rows.map(serializePartner),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 

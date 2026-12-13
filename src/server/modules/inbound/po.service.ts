@@ -4,14 +4,15 @@ import {
   notFoundError,
   validationError,
 } from "@/lib/errors";
-import { assertValidQtyForUom } from "@/lib/uom";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { normalizePagination, buildPaginationMeta } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
 import { nextDocumentCode } from "@/server/modules/documents/sequence.service";
 import {
   decimalToNumber,
   roundQty,
 } from "@/server/modules/inventory/inventory.service";
+import { resolveOrderItemsWithBaseQty } from "@/server/modules/products/order-item.helper";
 import { writeAuditLog } from "@/server/security/audit";
 import {
   assertAuthorized,
@@ -26,80 +27,9 @@ import {
   updatePurchaseOrderSchema,
   type CreatePurchaseOrderInput,
   type ListPurchaseOrdersQuery,
-  type PoItemInput,
   type UpdatePurchaseOrderInput,
 } from "./inbound.schema";
 
-
-async function resolvePoItemsWithBaseQty(
-  items: readonly PoItemInput[],
-  db: PrismaClient | Prisma.TransactionClient,
-) {
-  const productIds = Array.from(new Set(items.map((i) => i.productId)));
-  if (productIds.length !== items.length) {
-    throw validationError(
-      "Produk yang sama tidak boleh muncul lebih dari satu kali pada satu Purchase Order.",
-    );
-  }
-  const products = await db.product.findMany({
-    where: { id: { in: productIds } },
-    select: {
-      id: true,
-      sku: true,
-      name: true,
-      baseUom: true,
-      isActive: true,
-      uomConversions: {
-        select: { uomCode: true, conversionFactor: true },
-      },
-    },
-  });
-  const productMap = new Map(products.map((p) => [p.id, p]));
-
-  return items.map((item) => {
-    const product = productMap.get(item.productId);
-    if (!product) {
-      throw validationError("Produk pada baris Purchase Order tidak ditemukan.");
-    }
-    if (!product.isActive) {
-      throw validationError(
-        `Produk ${product.sku} tidak aktif dan tidak dapat dipesan.`,
-      );
-    }
-
-    const uomCode = item.uomCode.trim().toUpperCase();
-    let factor = 1;
-    if (uomCode !== product.baseUom.toUpperCase()) {
-      const conv = product.uomConversions.find(
-        (c) => c.uomCode.toUpperCase() === uomCode,
-      );
-      if (!conv) {
-        throw validationError(
-          `Satuan ${uomCode} tidak terdaftar untuk produk ${product.sku} (satuan dasar: ${product.baseUom}).`,
-        );
-      }
-      factor = decimalToNumber(conv.conversionFactor);
-    }
-
-    const orderedQty = roundQty(item.orderedQty);
-    assertValidQtyForUom(orderedQty, uomCode, "Jumlah pesanan");
-    const orderedBaseQty = roundQty(orderedQty * factor);
-    assertValidQtyForUom(
-      orderedBaseQty,
-      product.baseUom,
-      "Jumlah pesanan (satuan dasar)",
-    );
-
-    return {
-      productId: product.id,
-      uomCode,
-      orderedQty,
-      orderedBaseQty,
-      unitPrice: item.unitPrice ?? null,
-      notes: item.notes ?? null,
-    };
-  });
-}
 
 export async function listPurchaseOrders(
   actor: AuthenticatedActor,
@@ -112,13 +42,12 @@ export async function listPurchaseOrders(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
       purchaseOrders: [],
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -171,12 +100,7 @@ export async function listPurchaseOrders(
       deliveriesCount: row._count.deliveries,
       createdAt: row.createdAt,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 
@@ -288,7 +212,7 @@ export async function createPurchaseOrder(
     throw validationError("Pemasok tidak ditemukan atau tidak aktif.");
   }
 
-  const resolvedItems = await resolvePoItemsWithBaseQty(input.items, db);
+  const resolvedItems = await resolveOrderItemsWithBaseQty(input.items, db, "Purchase Order");
 
   const created = await db.$transaction(async (tx) => {
     const seq = await nextDocumentCode(
@@ -387,7 +311,7 @@ export async function updatePurchaseOrder(
   }
 
   const resolvedItems = input.items
-    ? await resolvePoItemsWithBaseQty(input.items, db)
+    ? await resolveOrderItemsWithBaseQty(input.items, db, "Purchase Order")
     : null;
 
   const updated = await db.$transaction(async (tx) => {

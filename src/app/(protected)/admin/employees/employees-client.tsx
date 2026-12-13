@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
@@ -13,7 +13,8 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDateTimeId } from "@/lib/format";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
+import { formatDateTimeId, formatTemplate } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { EmployeeActionsMenu } from "./employee-actions-menu";
 
@@ -41,13 +42,6 @@ interface EmployeeRow {
   activeSessionsCount: number;
 }
 
-interface PaginationMeta {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-}
-
 interface EmployeesClientProps {
   currentUserId: string;
   canCreate: boolean;
@@ -55,15 +49,6 @@ interface EmployeesClientProps {
   canDeactivate: boolean;
   canRecover: boolean;
   canRevokeSessions: boolean;
-}
-
-const PAGE_SIZE = 25;
-
-function formatTemplate(
-  template: string,
-  values: Record<string, string>,
-): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 }
 
 export function EmployeesClient({
@@ -77,20 +62,10 @@ export function EmployeesClient({
   const { messages } = useAppPreferences();
   const toast = useToast();
   const confirm = useConfirm();
-  const [employees, setEmployees] = useState<EmployeeRow[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
   const { busyKey: pendingActionId, runFor } = useKeyedSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
   const statusLabels: Record<EmployeeRow["status"], string> = {
     ACTIVE: messages.employees.statusActive,
@@ -98,67 +73,18 @@ export function EmployeesClient({
     DEACTIVATED: messages.employees.statusDeactivated,
   };
 
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, statusFilter]);
-
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const requestSeqRef = useRef(0);
-
-  const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
-      const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-        if (statusFilter) params.set("status", statusFilter);
-
-        const empRes = await fetch(`/api/v1/employees?${params.toString()}`, {
-          signal,
-        });
-        const empJson = (await empRes.json()) as {
-          employees?: EmployeeRow[];
-          pagination?: PaginationMeta;
-          error?: { message?: string };
-        };
-
-        if (seq !== requestSeqRef.current) return;
-
-        if (!empRes.ok) {
-          setError(
-            empJson.error?.message ?? messagesRef.current.employees.loadError,
-          );
-          return;
-        }
-
-        setEmployees(empJson.employees ?? []);
-        if (empJson.pagination) {
-          setPagination(empJson.pagination);
-        }
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [debouncedSearch, statusFilter],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadData(page, controller.signal);
-    return () => controller.abort();
-  }, [loadData, page]);
+  const { rows: employees, pagination, setPage, loading, error, reload } =
+    usePaginatedList<EmployeeRow>({
+      endpoint: "/api/v1/employees",
+      dataKey: "employees",
+      filters: {
+        search: debouncedSearch,
+        status: statusFilter,
+      },
+      fallbackError: messages.employees.loadError,
+      networkError: messages.common.networkError,
+      autoRefresh: false,
+    });
 
   async function handleDeactivate(emp: EmployeeRow) {
     const ok = await confirm({
@@ -188,7 +114,7 @@ export function EmployeesClient({
           return;
         }
         toast.success(json.message ?? messages.employees.deactivateSuccess);
-        await loadData(page);
+        await reload();
       } catch {
         toast.error(messages.common.networkError);
       }
@@ -223,7 +149,7 @@ export function EmployeesClient({
           return;
         }
         toast.success(json.message ?? messages.employees.reactivateSuccess);
-        await loadData(page);
+        await reload();
       } catch {
         toast.error(messages.common.networkError);
       }
@@ -258,7 +184,7 @@ export function EmployeesClient({
           return;
         }
         toast.success(json.message ?? messages.employees.revokeSuccess);
-        await loadData(page);
+        await reload();
       } catch {
         toast.error(messages.common.networkError);
       }
@@ -325,7 +251,7 @@ export function EmployeesClient({
                 <th className="px-5 py-3.5 font-medium">
                   {messages.employees.colSessions}
                 </th>
-                <th className="px-5 py-3.5 text-right font-medium">
+                <th className="relative px-5 py-3.5 text-right font-medium">
                   <span className="sr-only">{messages.employees.colActions}</span>
                 </th>
               </tr>

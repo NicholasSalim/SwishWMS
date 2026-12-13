@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { normalizePagination, buildPaginationMeta } from "@/server/db/utils";
 import {
   assertAuthorized,
   type AuthenticatedActor,
@@ -13,8 +14,7 @@ export async function listAuditLogs(
 ) {
   assertAuthorized(actor, { permission: "audit_log:read" });
 
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   const where = {
     ...(query.action
@@ -64,11 +64,6 @@ export async function listAuditLogs(
 
   return {
     logs,
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }

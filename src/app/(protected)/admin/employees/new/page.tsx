@@ -1,17 +1,10 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
-import { getCurrentSession } from "@/server/http/route";
 import { hasPermission } from "@/server/security/rbac";
 import { NewEmployeeClient } from "./new-employee-client";
 
 export default async function NewEmployeePage() {
-  const session = await getCurrentSession();
-  if (!session) {
-    redirect("/login");
-  }
-  if (session.actor.mustChangePassword) {
-    redirect("/settings/account");
-  }
+  const session = await requirePageSession();
 
   if (!hasPermission(session.actor, "employee:create")) {
     return (

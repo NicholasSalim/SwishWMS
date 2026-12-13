@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
-import { getCurrentSession, parseRouteId } from "@/server/http/route";
+import { parseRouteId } from "@/server/http/route";
 import { getStockCountById } from "@/server/modules/inventory-control/stock-count.service";
 import { hasPermission } from "@/server/security/rbac";
 import { StockCountDetailClient } from "./stock-count-detail-client";
@@ -10,9 +10,7 @@ export default async function StockCountDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   const { id } = await params;
   let stockCount;

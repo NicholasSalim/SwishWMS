@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Printer, Search } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { ReportTabs } from "@/components/reports/report-tabs";
@@ -16,6 +16,7 @@ import { downloadCsv } from "@/lib/csv";
 import { formatDateTimeId, formatNumberId } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { ReportWarehouseOption } from "../_helpers";
+import { useReportQuery } from "../_use-report-query";
 
 interface UserActivityRow {
   id: string;
@@ -52,61 +53,19 @@ export function UserActivityReportClient({
   const debouncedSearch = useDebouncedValue(search, 300);
   const [page, setPage] = useState(1);
 
-  const [data, setData] = useState<UserActivityPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchReport = useCallback(
-    async (signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      params.set("page", String(page));
-      params.set("pageSize", "25");
-      if (warehouseId) params.set("warehouseId", warehouseId);
-      if (dateFrom) params.set("dateFrom", dateFrom);
-      if (dateTo) params.set("dateTo", dateTo);
-      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-
-      const res = await fetch(
-        `/api/v1/reports/user-activity?${params.toString()}`,
-        { signal },
-      );
-      const json = await res.json();
-      if (signal?.aborted) return;
-      if (!res.ok) {
-        setError(
-          json.error?.message ??
-            json.message ??
-            messages.reports.userActivity.loadError,
-        );
-        return;
-      }
-      setData(json as UserActivityPayload);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setError(messages.common.networkError);
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
-    }
-  }, [
-    page,
-    warehouseId,
-    dateFrom,
-    dateTo,
-    debouncedSearch,
-    messages.reports.userActivity.loadError,
-    messages.common.networkError,
-  ]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchReport(controller.signal);
-    return () => controller.abort();
-  }, [fetchReport]);
+  const { data, loading, error } = useReportQuery<UserActivityPayload>({
+    endpoint: "/api/v1/reports/user-activity",
+    params: {
+      page: String(page),
+      pageSize: "25",
+      warehouseId,
+      dateFrom,
+      dateTo,
+      search: debouncedSearch,
+    },
+    fallbackError: messages.reports.userActivity.loadError,
+    networkError: messages.common.networkError,
+  });
 
   useEffect(() => {
     setPage(1);

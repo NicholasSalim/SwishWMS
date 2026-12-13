@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
-import { getCurrentSession, parseRouteId } from "@/server/http/route";
+import { parseRouteId } from "@/server/http/route";
 import { getShipmentById } from "@/server/modules/outbound/shipment.service";
 import { hasPermission } from "@/server/security/rbac";
 import { ShipmentDetailClient } from "./shipment-detail-client";
@@ -10,9 +10,7 @@ export default async function ShipmentDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   const { id } = await params;
   let shipment;

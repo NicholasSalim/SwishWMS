@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
-import { getCurrentSession, parseRouteId } from "@/server/http/route";
+import { parseRouteId } from "@/server/http/route";
 import { getPurchaseOrderById } from "@/server/modules/inbound/po.service";
 import { hasPermission } from "@/server/security/rbac";
 import { PoDetailClient } from "./po-detail-client";
@@ -10,9 +10,7 @@ export default async function PurchaseOrderDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   if (!hasPermission(session.actor, "po:read")) {
     return (

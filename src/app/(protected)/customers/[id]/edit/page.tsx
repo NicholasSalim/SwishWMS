@@ -1,7 +1,6 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { PartnerFormClient } from "@/components/partners/partner-form-client";
 import { Alert } from "@/components/ui/alert";
-import { getCurrentSession } from "@/server/http/route";
 import { hasPermission } from "@/server/security/rbac";
 
 export default async function EditCustomerPage({
@@ -9,9 +8,7 @@ export default async function EditCustomerPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   if (!hasPermission(session.actor, "master_data:manage")) {
     return (

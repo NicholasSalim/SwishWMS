@@ -45,19 +45,8 @@ export const changePasswordSchema = z.object({
   newPassword: strongPasswordSchema,
 });
 
-export const requestEmailChangeSchema = z.object({
-  currentPassword: z.string().min(1, "Kata sandi saat ini wajib diisi.").max(128),
-  newEmail: emailSchema,
-});
-
-export const verifyEmailChangeSchema = z.object({
-  token: z.string().trim().min(16, "Token verifikasi email tidak valid."),
-});
-
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ActivateAccountInput = z.infer<typeof activateAccountSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
-export type RequestEmailChangeInput = z.infer<typeof requestEmailChangeSchema>;
-export type VerifyEmailChangeInput = z.infer<typeof verifyEmailChangeSchema>;

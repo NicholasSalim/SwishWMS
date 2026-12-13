@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Tags } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
@@ -17,6 +17,8 @@ import {
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
+import { formatTemplate } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 interface CategoryOption {
@@ -37,46 +39,16 @@ interface ProductRow {
   uomConversionsCount: number;
 }
 
-interface PaginationMeta {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-}
-
-const PAGE_SIZE = 25;
-
-function formatTemplate(
-  template: string,
-  values: Record<string, string>,
-): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
-}
-
 export function ProductsClient({ canManage }: { canManage: boolean }) {
   const { messages } = useAppPreferences();
   const toast = useToast();
   const confirm = useConfirm();
-  const [products, setProducts] = useState<ProductRow[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
   const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
-  const [error, setError] = useState<string | null>(null);
-
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -93,62 +65,19 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
     };
   }, []);
 
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, categoryFilter, statusFilter]);
-
-  const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
-      const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-        if (categoryFilter) params.set("categoryId", categoryFilter);
-        if (statusFilter) params.set("isActive", statusFilter);
-
-        const res = await fetch(`/api/v1/products?${params.toString()}`, {
-          signal,
-        });
-        const json = (await res.json()) as {
-          products?: ProductRow[];
-          pagination?: PaginationMeta;
-          error?: { message?: string };
-        };
-
-        if (seq !== requestSeqRef.current) return;
-
-        if (!res.ok) {
-          setError(
-            json.error?.message ?? messagesRef.current.products.loadError,
-          );
-          return;
-        }
-
-        setProducts(json.products ?? []);
-        if (json.pagination) setPagination(json.pagination);
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [debouncedSearch, categoryFilter, statusFilter],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadData(page, controller.signal);
-    return () => controller.abort();
-  }, [loadData, page]);
+  const { rows: products, pagination, setPage, loading, error, reload } =
+    usePaginatedList<ProductRow>({
+      endpoint: "/api/v1/products",
+      dataKey: "products",
+      filters: {
+        search: debouncedSearch,
+        categoryId: categoryFilter,
+        isActive: statusFilter,
+      },
+      fallbackError: messages.products.loadError,
+      networkError: messages.common.networkError,
+      autoRefresh: false,
+    });
 
   async function handleToggleActive(product: ProductRow, nextActive: boolean) {
     const confirmText = formatTemplate(
@@ -182,7 +111,7 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
           return;
         }
         if (json.message) toast.success(json.message);
-        await loadData(page);
+        await reload();
       } catch {
         toast.error(messages.common.networkError);
       }
@@ -269,7 +198,7 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
                 <th className="px-5 py-3.5 font-medium">
                   {messages.products.colStatus}
                 </th>
-                <th className="px-5 py-3.5 text-right font-medium">
+                <th className="relative px-5 py-3.5 text-right font-medium">
                   <span className="sr-only">{messages.products.colActions}</span>
                 </th>
               </tr>

@@ -1,14 +1,10 @@
-import { redirect } from "next/navigation";
+import { requirePageSession, getAssignedWarehouses } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
-import { prisma } from "@/server/db/prisma";
-import { getCurrentSession } from "@/server/http/route";
 import { hasPermission } from "@/server/security/rbac";
 import { NewStockCountClient } from "./new-stock-count-client";
 
 export default async function NewStockCountPage() {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   if (!hasPermission(session.actor, "stock_count:execute")) {
     return (
@@ -18,15 +14,7 @@ export default async function NewStockCountPage() {
     );
   }
 
-  const assignedIds = Array.from(session.actor.warehouseIds);
-  const warehouses =
-    assignedIds.length > 0
-      ? await prisma.warehouse.findMany({
-          where: { id: { in: assignedIds }, isActive: true },
-          orderBy: { code: "asc" },
-          select: { id: true, code: true, name: true },
-        })
-      : [];
+  const warehouses = await getAssignedWarehouses(session.actor, { activeOnly: true });
 
   return <NewStockCountClient warehouses={warehouses} />;
 }

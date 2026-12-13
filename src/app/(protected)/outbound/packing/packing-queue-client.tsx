@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Box, Search } from "lucide-react";
 import { OutboundTabs } from "@/components/outbound/outbound-tabs";
@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeId } from "@/lib/format";
-import { useAutoRefresh } from "@/hooks/use-auto-refresh";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { DeliveryOrderStatusValue } from "@/server/modules/outbound/outbound.schema";
 
@@ -39,94 +39,30 @@ const PACKING_QUEUE_STATUSES: readonly DeliveryOrderStatusValue[] = [
   "PACKED",
 ];
 
-const PAGE_SIZE = 25;
-
 export function PackingQueueClient({
   warehouses,
 }: {
   warehouses: Array<{ id: string; code: string; name: string }>;
 }) {
   const { messages } = useAppPreferences();
-  const [rows, setRows] = useState<PackingQueueRow[]>([]);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const reqSeqRef = useRef(0);
-
-  const loadQueue = useCallback(
-    async (signal?: AbortSignal, silent = false) => {
-      const seq = ++reqSeqRef.current;
-      if (!silent) {
-        setLoading(true);
-        setError(null);
-      }
-      try {
-        const params = new URLSearchParams({
-          queue: "packing",
-          page: String(page),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-        if (warehouseFilter) params.set("warehouseId", warehouseFilter);
-        if (statusFilter) params.set("status", statusFilter);
-
-        const res = await fetch(
-          `/api/v1/delivery-orders?${params.toString()}`,
-          { cache: "no-store", signal },
-        );
-        const data = await res.json();
-        if (signal?.aborted || seq !== reqSeqRef.current) return;
-
-        if (!res.ok) {
-          if (!silent) {
-            setError(
-              data?.error?.message ?? messagesRef.current.outbound.packQueueLoadError,
-            );
-          }
-          return;
-        }
-        setRows(data.deliveryOrders ?? []);
-        setPagination(
-          data.pagination ?? {
-            page,
-            pageSize: PAGE_SIZE,
-            total: 0,
-            totalPages: 1,
-          },
-        );
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== reqSeqRef.current) return;
-        if (!silent) setError(messagesRef.current.common.networkError);
-      } finally {
-        if (!silent && !signal?.aborted && seq === reqSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [page, debouncedSearch, warehouseFilter, statusFilter],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadQueue(controller.signal);
-    return () => controller.abort();
-  }, [loadQueue]);
-
-  useAutoRefresh(() => loadQueue(undefined, true));
+  const { rows, pagination, setPage, loading, error } =
+    usePaginatedList<PackingQueueRow>({
+      endpoint: "/api/v1/delivery-orders",
+      dataKey: "deliveryOrders",
+      filters: {
+        queue: "packing",
+        search: debouncedSearch,
+        warehouseId: warehouseFilter,
+        status: statusFilter,
+      },
+      fallbackError: messages.outbound.packQueueLoadError,
+      networkError: messages.common.networkError,
+    });
 
   return (
     <div className="space-y-6">

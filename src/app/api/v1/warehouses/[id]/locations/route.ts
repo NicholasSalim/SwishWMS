@@ -1,13 +1,9 @@
-import { NextResponse } from "next/server";
-import { validationError } from "@/lib/errors";
-import { withIdempotency } from "@/server/http/idempotency";
 import {
-  assertSameOrigin,
-  extractRequestMeta,
-  handleApiRoute,
-  parseJsonBody,
+  handleAuthGet,
+  handleIdempotentPost,
   parseRouteId,
-  requireSession,
+  parseSearchParams,
+  type IdRouteContext,
 } from "@/server/http/route";
 import {
   createLocationSchema,
@@ -18,53 +14,23 @@ import {
   listLocations,
 } from "@/server/modules/warehouses/warehouse.service";
 
-export async function GET(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    const session = await requireSession();
+export async function GET(request: Request, context: IdRouteContext) {
+  return handleAuthGet(async (actor) => {
     const warehouseId = parseRouteId((await context.params).id);
-    const url = new URL(request.url);
-    const parsed = listLocationsQuerySchema.safeParse({
-      search: url.searchParams.get("search") ?? undefined,
-      level: url.searchParams.get("level") ?? undefined,
-      type: url.searchParams.get("type") ?? undefined,
-      isActive: url.searchParams.get("isActive") ?? undefined,
-      parentId: url.searchParams.get("parentId") ?? undefined,
-      page: url.searchParams.get("page") ?? undefined,
-      pageSize: url.searchParams.get("pageSize") ?? undefined,
+    const query = parseSearchParams(request, listLocationsQuerySchema, {
+      fixedMessage: "Parameter pencarian lokasi tidak valid.",
     });
-    if (!parsed.success) {
-      throw validationError("Parameter pencarian lokasi tidak valid.");
-    }
-
-    const result = await listLocations(session.actor, warehouseId, parsed.data);
-    return NextResponse.json(result, { status: 200 });
+    return listLocations(actor, warehouseId, query);
   });
 }
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    assertSameOrigin(request);
-    const session = await requireSession();
-    const warehouseId = parseRouteId((await context.params).id);
-    const input = await parseJsonBody(request, createLocationSchema);
-    const meta = extractRequestMeta(request);
-    return withIdempotency(
-      { request, actorId: session.actor.userId, requestPayload: input },
-      async () => {
-        const result = await createLocation(
-          session.actor,
-          warehouseId,
-          input,
-          meta,
-        );
-        return { status: 201, body: result };
-      },
-    );
-  });
+export async function POST(request: Request, context: IdRouteContext) {
+  return handleIdempotentPost(
+    request,
+    { context, schema: createLocationSchema },
+    async ({ actor, id, body, meta }) => ({
+      status: 201,
+      body: await createLocation(actor, id, body, meta),
+    }),
+  );
 }

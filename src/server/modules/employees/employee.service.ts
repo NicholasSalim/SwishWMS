@@ -7,6 +7,7 @@ import {
   validationError,
 } from "@/lib/errors";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { normalizePagination, buildPaginationMeta } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
 import { getEmailService, type EmailService } from "@/server/providers/email";
 import { writeAuditLog } from "@/server/security/audit";
@@ -54,8 +55,7 @@ export async function listEmployees(
   assertAuthorized(actor, { permission: "employee:read" });
   const { db, now } = resolveDeps(partialDeps);
   const currentTime = now();
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   const where = {
     ...(query.status ? { status: query.status } : {}),
@@ -127,12 +127,7 @@ export async function listEmployees(
 
   return {
     employees,
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 

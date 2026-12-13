@@ -1,22 +1,15 @@
-import { NextResponse } from "next/server";
 import {
-  handleApiRoute,
+  handleAuthGet,
   parseRouteId,
-  requireSession,
+  type IdRouteContext,
 } from "@/server/http/route";
 import { getDeliveryOrderById } from "@/server/modules/outbound/delivery-order.service";
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    const session = await requireSession();
-    const { id } = await context.params;
-    const deliveryOrder = await getDeliveryOrderById(
-      session.actor,
-      parseRouteId(id),
-    );
-    return NextResponse.json({ deliveryOrder });
-  });
+export async function GET(_request: Request, context: IdRouteContext) {
+  return handleAuthGet(async (actor) => ({
+    deliveryOrder: await getDeliveryOrderById(
+      actor,
+      parseRouteId((await context.params).id),
+    ),
+  }));
 }

@@ -1,19 +1,15 @@
-import { NextResponse } from "next/server";
 import {
-  handleApiRoute,
+  handleAuthGet,
   parseRouteId,
-  requireSession,
+  type IdRouteContext,
 } from "@/server/http/route";
 import { getReceivingById } from "@/server/modules/inbound/receiving.service";
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    const session = await requireSession();
-    const { id } = await context.params;
-    const receiving = await getReceivingById(session.actor, parseRouteId(id));
-    return NextResponse.json({ receiving });
-  });
+export async function GET(_request: Request, context: IdRouteContext) {
+  return handleAuthGet(async (actor) => ({
+    receiving: await getReceivingById(
+      actor,
+      parseRouteId((await context.params).id),
+    ),
+  }));
 }

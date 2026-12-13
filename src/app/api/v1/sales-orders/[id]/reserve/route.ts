@@ -1,37 +1,9 @@
-import { withIdempotency } from "@/server/http/idempotency";
-import {
-  assertSameOrigin,
-  extractRequestMeta,
-  handleApiRoute,
-  parseRouteId,
-  requireSession,
-} from "@/server/http/route";
+import { handleIdempotentPost, type IdRouteContext } from "@/server/http/route";
 import { reserveSalesOrderStock } from "@/server/modules/outbound/so.service";
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    assertSameOrigin(request);
-    const session = await requireSession();
-    const { id } = await context.params;
-    const soId = parseRouteId(id);
-
-    return withIdempotency(
-      {
-        request,
-        actorId: session.actor.userId,
-        requestPayload: { id: soId, action: "reserve" },
-      },
-      async () => {
-        const result = await reserveSalesOrderStock(
-          session.actor,
-          soId,
-          extractRequestMeta(request),
-        );
-        return { status: 200, body: result };
-      },
-    );
-  });
+export async function POST(request: Request, context: IdRouteContext) {
+  return handleIdempotentPost(request, { context }, async ({ actor, id, meta }) => ({
+    status: 200,
+    body: await reserveSalesOrderStock(actor, id, meta),
+  }));
 }

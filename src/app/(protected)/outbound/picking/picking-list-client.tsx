@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { OutboundTabs } from "@/components/outbound/outbound-tabs";
 import { useAppPreferences } from "@/components/providers/app-preferences";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumberId } from "@/lib/format";
-import { useAutoRefresh } from "@/hooks/use-auto-refresh";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   PICKING_STATUS_VALUES,
@@ -41,80 +41,29 @@ interface PickingRow {
   pickedBaseQty: number;
 }
 
-const PAGE_SIZE = 25;
-
 export function PickingListClient({
   warehouses,
 }: {
   warehouses: WarehouseOption[];
 }) {
   const { messages } = useAppPreferences();
-  const [rows, setRows] = useState<PickingRow[]>([]);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const reqSeqRef = useRef(0);
-
-  const loadTasks = useCallback(async (silent = false) => {
-    const seq = ++reqSeqRef.current;
-    if (!silent) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        pageSize: String(PAGE_SIZE),
-      });
-      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-      if (warehouseFilter) params.set("warehouseId", warehouseFilter);
-      if (statusFilter) params.set("status", statusFilter);
-
-      const res = await fetch(`/api/v1/picking-tasks?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (seq !== reqSeqRef.current) return;
-      if (!res.ok) {
-        if (!silent) {
-          setError(data?.error?.message ?? messagesRef.current.outbound.pickLoadError);
-        }
-        return;
-      }
-      setRows(data.pickingTasks ?? []);
-      setPagination(
-        data.pagination ?? { page, pageSize: PAGE_SIZE, total: 0, totalPages: 1 },
-      );
-    } catch {
-      if (seq !== reqSeqRef.current) return;
-      if (!silent) setError(messagesRef.current.common.networkError);
-    } finally {
-      if (!silent && seq === reqSeqRef.current) setLoading(false);
-    }
-  }, [page, debouncedSearch, warehouseFilter, statusFilter]);
-
-  useEffect(() => {
-    void loadTasks();
-  }, [loadTasks]);
-
-  useAutoRefresh(() => loadTasks(true));
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, warehouseFilter, statusFilter]);
+  const { rows, pagination, setPage, loading, error } =
+    usePaginatedList<PickingRow>({
+      endpoint: "/api/v1/picking-tasks",
+      dataKey: "pickingTasks",
+      filters: {
+        search: debouncedSearch,
+        warehouseId: warehouseFilter,
+        status: statusFilter,
+      },
+      fallbackError: messages.outbound.pickLoadError,
+      networkError: messages.common.networkError,
+    });
 
   return (
     <div className="space-y-6">

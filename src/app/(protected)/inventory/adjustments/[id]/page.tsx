@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
-import { getCurrentSession, parseRouteId } from "@/server/http/route";
+import { parseRouteId } from "@/server/http/route";
 import { getAdjustmentById } from "@/server/modules/inventory-control/adjustment.service";
 import { hasPermission } from "@/server/security/rbac";
 import { AdjustmentDetailClient } from "./adjustment-detail-client";
@@ -10,9 +10,7 @@ export default async function AdjustmentDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   const { id } = await params;
   let adjustment;

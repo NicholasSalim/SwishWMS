@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Printer, Search } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { ReportTabs } from "@/components/reports/report-tabs";
@@ -16,6 +16,7 @@ import { downloadCsv } from "@/lib/csv";
 import { formatDateTimeId, formatNumberId } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { ReportWarehouseOption } from "../_helpers";
+import { useReportQuery } from "../_use-report-query";
 
 interface MovementReportRow {
   id: string;
@@ -77,65 +78,20 @@ export function MovementsReportClient({
   const debouncedSearch = useDebouncedValue(search, 300);
   const [page, setPage] = useState(1);
 
-  const [data, setData] = useState<MovementReportPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchReport = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams();
-        params.set("page", String(page));
-        params.set("pageSize", "25");
-        if (warehouseId) params.set("warehouseId", warehouseId);
-        if (movementType) params.set("movementType", movementType);
-        if (dateFrom) params.set("dateFrom", dateFrom);
-        if (dateTo) params.set("dateTo", dateTo);
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-
-        const res = await fetch(
-          `/api/v1/reports/movements?${params.toString()}`,
-          { signal },
-        );
-        const json = await res.json();
-        if (signal?.aborted) return;
-        if (!res.ok) {
-          setError(
-            json.error?.message ??
-              json.message ??
-              messages.reports.movements.loadError,
-          );
-          return;
-        }
-        setData(json as MovementReportPayload);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(messages.common.networkError);
-      } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
-      }
-    },
-    [
-      page,
+  const { data, loading, error } = useReportQuery<MovementReportPayload>({
+    endpoint: "/api/v1/reports/movements",
+    params: {
+      page: String(page),
+      pageSize: "25",
       warehouseId,
       movementType,
       dateFrom,
       dateTo,
-      debouncedSearch,
-      messages.reports.movements.loadError,
-      messages.common.networkError,
-    ],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchReport(controller.signal);
-    return () => controller.abort();
-  }, [fetchReport]);
+      search: debouncedSearch,
+    },
+    fallbackError: messages.reports.movements.loadError,
+    networkError: messages.common.networkError,
+  });
 
   useEffect(() => {
     setPage(1);

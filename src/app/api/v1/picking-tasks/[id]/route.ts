@@ -1,19 +1,15 @@
-import { NextResponse } from "next/server";
 import {
-  handleApiRoute,
+  handleAuthGet,
   parseRouteId,
-  requireSession,
+  type IdRouteContext,
 } from "@/server/http/route";
 import { getPickingTaskById } from "@/server/modules/outbound/picking.service";
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    const session = await requireSession();
-    const { id } = await context.params;
-    const pickingTask = await getPickingTaskById(session.actor, parseRouteId(id));
-    return NextResponse.json({ pickingTask });
-  });
+export async function GET(_request: Request, context: IdRouteContext) {
+  return handleAuthGet(async (actor) => ({
+    pickingTask: await getPickingTaskById(
+      actor,
+      parseRouteId((await context.params).id),
+    ),
+  }));
 }

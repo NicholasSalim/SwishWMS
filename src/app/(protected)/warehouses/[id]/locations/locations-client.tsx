@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Plus } from "lucide-react";
 import { createCode128SvgElement } from "@/components/barcode/barcode-svg";
@@ -18,6 +18,8 @@ import {
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
+import { formatTemplate } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   LOCATION_LEVELS,
@@ -51,22 +53,6 @@ interface LocationRow {
   childrenCount: number;
 }
 
-interface PaginationMeta {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-}
-
-const PAGE_SIZE = 25;
-
-function formatTemplate(
-  template: string,
-  values: Record<string, string>,
-): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
-}
-
 export function LocationsClient({
   warehouseId,
   canManage,
@@ -80,87 +66,30 @@ export function LocationsClient({
   const toast = useToast();
   const confirm = useConfirm();
   const [warehouse, setWarehouse] = useState<WarehouseSummary | null>(null);
-  const [locations, setLocations] = useState<LocationRow[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [levelFilter, setLevelFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
   const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const requestSeqRef = useRef(0);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, levelFilter, typeFilter, statusFilter]);
-
-  const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
-      const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-        if (levelFilter) params.set("level", levelFilter);
-        if (typeFilter) params.set("type", typeFilter);
-        if (statusFilter) params.set("isActive", statusFilter);
-
-        const res = await fetch(
-          `/api/v1/warehouses/${warehouseId}/locations?${params.toString()}`,
-          { signal },
-        );
-        const json = (await res.json()) as {
-          warehouse?: WarehouseSummary;
-          locations?: LocationRow[];
-          pagination?: PaginationMeta;
-          error?: { message?: string };
-        };
-
-        if (seq !== requestSeqRef.current) return;
-
-        if (!res.ok) {
-          setError(
-            json.error?.message ?? messagesRef.current.locations.loadError,
-          );
-          return;
-        }
-
-        if (json.warehouse) setWarehouse(json.warehouse);
-        setLocations(json.locations ?? []);
-        if (json.pagination) setPagination(json.pagination);
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [warehouseId, debouncedSearch, levelFilter, typeFilter, statusFilter],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadData(page, controller.signal);
-    return () => controller.abort();
-  }, [loadData, page]);
+  const { rows: locations, pagination, setPage, loading, error, reload } =
+    usePaginatedList<LocationRow>({
+      endpoint: `/api/v1/warehouses/${warehouseId}/locations`,
+      dataKey: "locations",
+      filters: {
+        search: debouncedSearch,
+        level: levelFilter,
+        type: typeFilter,
+        isActive: statusFilter,
+      },
+      fallbackError: messages.locations.loadError,
+      networkError: messages.common.networkError,
+      autoRefresh: false,
+      onSuccess: (json) => {
+        if (json.warehouse) setWarehouse(json.warehouse as WarehouseSummary);
+      },
+    });
 
   function handlePrintLocationLabel(loc: LocationRow) {
     const printWin = window.open("", "_blank", "width=420,height=300");
@@ -243,7 +172,7 @@ export function LocationsClient({
           return;
         }
         if (json.message) toast.success(json.message);
-        await loadData(page);
+        await reload();
       } catch {
         toast.error(messages.common.networkError);
       }
@@ -344,7 +273,7 @@ export function LocationsClient({
                 <th className="px-5 py-3.5 font-medium">
                   {messages.locations.colStatus}
                 </th>
-                <th className="px-5 py-3.5 text-right font-medium">
+                <th className="relative px-5 py-3.5 text-right font-medium">
                   <span className="sr-only">
                     {messages.locations.colActions}
                   </span>

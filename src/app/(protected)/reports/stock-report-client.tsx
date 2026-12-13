@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Printer, Search } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { ReportTabs } from "@/components/reports/report-tabs";
@@ -16,6 +16,7 @@ import { downloadCsv } from "@/lib/csv";
 import { formatNumberId } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { ReportWarehouseOption } from "./_helpers";
+import { useReportQuery } from "./_use-report-query";
 
 interface StockReportRow {
   id: string;
@@ -77,60 +78,19 @@ export function StockReportClient({
   const debouncedSearch = useDebouncedValue(search, 300);
   const [page, setPage] = useState(1);
 
-  const [data, setData] = useState<StockReportPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchReport = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams();
-        params.set("page", String(page));
-        params.set("pageSize", "25");
-        if (warehouseId) params.set("warehouseId", warehouseId);
-        if (status) params.set("status", status);
-        if (lowStockOnly) params.set("lowStockOnly", "true");
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-
-        const res = await fetch(`/api/v1/reports/stock?${params.toString()}`, {
-          signal,
-        });
-        const json = await res.json();
-        if (signal?.aborted) return;
-        if (!res.ok) {
-          setError(
-            json.error?.message ?? json.message ?? messages.reports.stock.loadError,
-          );
-          return;
-        }
-        setData(json as StockReportPayload);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(messages.common.networkError);
-      } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
-      }
-    },
-    [
-      page,
+  const { data, loading, error } = useReportQuery<StockReportPayload>({
+    endpoint: "/api/v1/reports/stock",
+    params: {
+      page: String(page),
+      pageSize: "25",
       warehouseId,
       status,
-      lowStockOnly,
-      debouncedSearch,
-      messages.reports.stock.loadError,
-      messages.common.networkError,
-    ],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchReport(controller.signal);
-    return () => controller.abort();
-  }, [fetchReport]);
+      lowStockOnly: lowStockOnly ? "true" : undefined,
+      search: debouncedSearch,
+    },
+    fallbackError: messages.reports.stock.loadError,
+    networkError: messages.common.networkError,
+  });
 
   useEffect(() => {
     setPage(1);

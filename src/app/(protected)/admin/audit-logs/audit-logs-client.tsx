@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { formatDateTimeId } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
@@ -22,84 +23,20 @@ interface AuditLogRow {
   warehouse: { code: string; name: string } | null;
 }
 
-interface PaginationMeta {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-}
-
-const PAGE_SIZE = 25;
-
 export function AuditLogsClient() {
   const { messages } = useAppPreferences();
-  const [logs, setLogs] = useState<AuditLogRow[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [actionFilter, setActionFilter] = useState("");
   const debouncedAction = useDebouncedValue(actionFilter, 300);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedAction]);
-
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const requestSeqRef = useRef(0);
-
-  const loadLogs = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
-      const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedAction.trim()) params.set("action", debouncedAction.trim());
-        const res = await fetch(`/api/v1/audit-logs?${params.toString()}`, {
-          signal,
-        });
-        const json = (await res.json()) as {
-          logs?: AuditLogRow[];
-          pagination?: PaginationMeta;
-          error?: { message?: string };
-        };
-        if (seq !== requestSeqRef.current) return;
-        if (!res.ok) {
-          setError(json.error?.message ?? messagesRef.current.auditLogs.loadError);
-          return;
-        }
-        setLogs(json.logs ?? []);
-        if (json.pagination) {
-          setPagination(json.pagination);
-        }
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [debouncedAction],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadLogs(page, controller.signal);
-    return () => controller.abort();
-  }, [loadLogs, page]);
+  const { rows: logs, pagination, setPage, loading, error } =
+    usePaginatedList<AuditLogRow>({
+      endpoint: "/api/v1/audit-logs",
+      dataKey: "logs",
+      filters: { action: debouncedAction },
+      fallbackError: messages.auditLogs.loadError,
+      networkError: messages.common.networkError,
+      autoRefresh: false,
+    });
 
   return (
     <div className="space-y-5">

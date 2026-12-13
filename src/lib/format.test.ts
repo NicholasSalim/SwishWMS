@@ -5,6 +5,7 @@ import {
   formatDateId,
   formatDateTimeId,
   formatNumberId,
+  formatTemplate,
 } from "./format";
 
 describe("Indonesian localization formatters", () => {
@@ -29,5 +30,17 @@ describe("Indonesian localization formatters", () => {
     const dateTime = formatDateTimeId(utcTimestamp);
     expect(dateTime).toContain("03");
     expect(dateTime).toMatch(/00[:.]30/);
+  });
+
+  it("interpolates placeholders in formatTemplate and clears missing keys", () => {
+    expect(
+      formatTemplate("Nonaktifkan {name} ({code})?", {
+        name: "Gudang Utama",
+        code: "WH-01",
+      }),
+    ).toBe("Nonaktifkan Gudang Utama (WH-01)?");
+    expect(formatTemplate("Halo {name} {missing}!", { name: "Budi" })).toBe(
+      "Halo Budi !",
+    );
   });
 });

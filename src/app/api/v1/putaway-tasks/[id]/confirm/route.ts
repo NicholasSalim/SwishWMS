@@ -1,36 +1,14 @@
-import { withIdempotency } from "@/server/http/idempotency";
-import {
-  assertSameOrigin,
-  extractRequestMeta,
-  handleApiRoute,
-  parseJsonBody,
-  parseRouteId,
-  requireSession,
-} from "@/server/http/route";
+import { handleIdempotentPost, type IdRouteContext } from "@/server/http/route";
 import { confirmPutawaySchema } from "@/server/modules/inbound/putaway.schema";
 import { confirmPutawayTask } from "@/server/modules/inbound/putaway.service";
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    assertSameOrigin(request);
-    const session = await requireSession();
-    const { id } = await context.params;
-    const taskId = parseRouteId(id);
-    const body = await parseJsonBody(request, confirmPutawaySchema);
-    return withIdempotency(
-      { request, actorId: session.actor.userId, requestPayload: body },
-      async () => {
-        const result = await confirmPutawayTask(
-          session.actor,
-          taskId,
-          body,
-          extractRequestMeta(request),
-        );
-        return { status: 200, body: result };
-      },
-    );
-  });
+export async function POST(request: Request, context: IdRouteContext) {
+  return handleIdempotentPost(
+    request,
+    { context, schema: confirmPutawaySchema },
+    async ({ actor, id, body, meta }) => ({
+      status: 200,
+      body: await confirmPutawayTask(actor, id, body, meta),
+    }),
+  );
 }

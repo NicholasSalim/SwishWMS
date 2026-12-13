@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import type { PrismaClient } from "@prisma/client";
 import { conflictError, notFoundError, validationError } from "@/lib/errors";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { buildPaginationMeta, isUniqueConstraintError, normalizePagination } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
 import { writeAuditLog } from "@/server/security/audit";
 import {
@@ -21,15 +22,6 @@ import type {
   UpdateProductInput,
 } from "./product.schema";
 
-function isUniqueConstraintError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: string }).code === "P2002"
-  );
-}
-
 // ---------- Categories ----------
 
 export async function listCategories(
@@ -39,8 +31,7 @@ export async function listCategories(
 ) {
   assertAuthorized(actor, { permission: "master_data:read" });
 
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   const where = {
     ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
@@ -83,12 +74,7 @@ export async function listCategories(
       createdAt: c.createdAt.toISOString(),
       productsCount: c._count.products,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 
@@ -290,8 +276,7 @@ export async function listProducts(
 ) {
   assertAuthorized(actor, { permission: "master_data:read" });
 
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   const where = {
     ...(query.categoryId ? { categoryId: query.categoryId } : {}),
@@ -354,12 +339,7 @@ export async function listProducts(
       barcodesCount: p._count.barcodes,
       uomConversionsCount: p._count.uomConversions,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 

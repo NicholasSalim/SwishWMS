@@ -1,11 +1,8 @@
-import { NextResponse } from "next/server";
 import {
-  assertSameOrigin,
-  extractRequestMeta,
-  handleApiRoute,
-  parseJsonBody,
+  handleAuthGet,
+  handleAuthMutation,
   parseRouteId,
-  requireSession,
+  type IdRouteContext,
 } from "@/server/http/route";
 import { updateProductSchema } from "@/server/modules/products/product.schema";
 import {
@@ -13,29 +10,19 @@ import {
   updateProduct,
 } from "@/server/modules/products/product.service";
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    const session = await requireSession();
-    const id = parseRouteId((await context.params).id);
-    const product = await getProductById(session.actor, id);
-    return NextResponse.json({ product }, { status: 200 });
-  });
+export async function GET(_request: Request, context: IdRouteContext) {
+  return handleAuthGet(async (actor) => ({
+    product: await getProductById(
+      actor,
+      parseRouteId((await context.params).id),
+    ),
+  }));
 }
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  return handleApiRoute(async () => {
-    assertSameOrigin(request);
-    const session = await requireSession();
-    const id = parseRouteId((await context.params).id);
-    const input = await parseJsonBody(request, updateProductSchema);
-    const meta = extractRequestMeta(request);
-    const result = await updateProduct(session.actor, id, input, meta);
-    return NextResponse.json(result, { status: 200 });
-  });
+export async function PATCH(request: Request, context: IdRouteContext) {
+  return handleAuthMutation(
+    request,
+    { context, schema: updateProductSchema },
+    ({ actor, id, body, meta }) => updateProduct(actor, id, body, meta),
+  );
 }

@@ -1,18 +1,11 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
 import { prisma } from "@/server/db/prisma";
-import { getCurrentSession } from "@/server/http/route";
 import { hasPermission } from "@/server/security/rbac";
 import { InventoryBalancesClient } from "./inventory-balances-client";
 
 export default async function InventoryPage() {
-  const session = await getCurrentSession();
-  if (!session) {
-    redirect("/login");
-  }
-  if (session.actor.mustChangePassword) {
-    redirect("/settings/account");
-  }
+  const session = await requirePageSession();
 
   if (!hasPermission(session.actor, "inventory:read")) {
     return (

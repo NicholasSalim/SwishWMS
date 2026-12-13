@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
-import { getCurrentSession, parseRouteId } from "@/server/http/route";
+import { parseRouteId } from "@/server/http/route";
 import { getDeliveryOrderById } from "@/server/modules/outbound/delivery-order.service";
 import { hasPermission } from "@/server/security/rbac";
 import { PackingStationClient } from "./packing-station-client";
@@ -10,9 +10,7 @@ export default async function PackingStationPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   const { id } = await params;
   let deliveryOrder;

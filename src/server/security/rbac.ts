@@ -44,6 +44,16 @@ export function resolveAllowedWarehouseIds(
   return Array.from(actor.warehouseIds);
 }
 
+export function assertAnyPermission(
+  actor: AuthenticatedActor,
+  permissions: readonly PermissionKey[],
+  message = "Anda tidak memiliki izin untuk melakukan tindakan ini.",
+): void {
+  if (!permissions.some((permission) => hasPermission(actor, permission))) {
+    throw forbiddenError(message);
+  }
+}
+
 export function assertAuthorized(
   actor: AuthenticatedActor | null | undefined,
   check: AuthorizationCheck,

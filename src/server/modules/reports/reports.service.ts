@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { normalizePagination, buildPaginationMeta } from "@/server/db/utils";
 import {
   computeAvailableQty,
   decimalToNumber,
@@ -52,8 +53,7 @@ export async function getStockReport(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
@@ -67,7 +67,7 @@ export async function getStockReport(
         totalStaged: 0,
         lowStockSkuCount: 0,
       },
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -211,12 +211,7 @@ export async function getStockReport(
       totalStaged,
       lowStockSkuCount: lowStockProductIds.size,
     },
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 
@@ -234,14 +229,13 @@ export async function getMovementReport(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
       rows: [],
       summary: { totalMovements: 0, totalInboundQty: 0, totalOutboundQty: 0 },
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -308,12 +302,7 @@ export async function getMovementReport(
       totalInboundQty: decimalToNumber(inboundAgg._sum.qtyDelta),
       totalOutboundQty: Math.abs(decimalToNumber(outboundAgg._sum.qtyDelta)),
     },
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 
@@ -499,8 +488,7 @@ export async function getExceptionsReport(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
   const discrepancyPage = Math.max(1, query.discrepancyPage ?? 1);
   const discrepancyPageSize = Math.min(
     100,
@@ -518,7 +506,7 @@ export async function getExceptionsReport(
       },
       adjustments: [],
       discrepancies: [],
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
       discrepancyPagination: {
         page: discrepancyPage,
         pageSize: discrepancyPageSize,
@@ -672,13 +660,12 @@ export async function getUserActivityReport(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
       rows: [],
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -722,12 +709,7 @@ export async function getUserActivityReport(
       warehouse: r.warehouse,
       createdAt: r.createdAt,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 

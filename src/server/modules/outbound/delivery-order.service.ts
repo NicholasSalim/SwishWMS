@@ -6,6 +6,7 @@ import {
 } from "@/lib/errors";
 import { assertValidQtyForUom } from "@/lib/uom";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import { normalizePagination, buildPaginationMeta } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
 import { nextDocumentCode } from "@/server/modules/documents/sequence.service";
 import {
@@ -63,13 +64,12 @@ export async function listDeliveryOrders(
     actor,
     query.warehouseId,
   );
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 25));
+  const { page, pageSize } = normalizePagination(query);
 
   if (allowedWarehouseIds.length === 0) {
     return {
       deliveryOrders: [],
-      pagination: { page, pageSize, total: 0, totalPages: 1 },
+      pagination: buildPaginationMeta(page, pageSize, 0),
     };
   }
 
@@ -133,12 +133,7 @@ export async function listDeliveryOrders(
       packageCount: row._count.packages,
       createdAt: row.createdAt,
     })),
-    pagination: {
-      page,
-      pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    },
+    pagination: buildPaginationMeta(page, pageSize, total),
   };
 }
 

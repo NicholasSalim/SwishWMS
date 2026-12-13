@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
@@ -17,6 +17,8 @@ import {
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
+import { formatTemplate } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { PartnerKind } from "@/server/modules/partners/partner.schema";
 
@@ -29,22 +31,6 @@ interface PartnerRow {
   phone: string | null;
   address: string | null;
   isActive: boolean;
-}
-
-interface PaginationMeta {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-}
-
-const PAGE_SIZE = 25;
-
-function formatTemplate(
-  template: string,
-  values: Record<string, string>,
-): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 }
 
 export function PartnerListClient({
@@ -63,81 +49,23 @@ export function PartnerListClient({
   const listKey = kind === "supplier" ? "suppliers" : "customers";
   const copy = kind === "supplier" ? messages.suppliers : messages.customers;
 
-  const [items, setItems] = useState<PartnerRow[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
   const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const requestSeqRef = useRef(0);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, statusFilter]);
-
-  const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
-      const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-        if (statusFilter) params.set("isActive", statusFilter);
-
-        const res = await fetch(`${apiBase}?${params.toString()}`, { signal });
-        const json = (await res.json()) as {
-          suppliers?: PartnerRow[];
-          customers?: PartnerRow[];
-          pagination?: PaginationMeta;
-          error?: { message?: string };
-        };
-
-        if (seq !== requestSeqRef.current) return;
-
-        if (!res.ok) {
-          const fallback =
-            kind === "supplier"
-              ? messagesRef.current.suppliers.loadError
-              : messagesRef.current.customers.loadError;
-          setError(json.error?.message ?? fallback);
-          return;
-        }
-
-        setItems(json[listKey] ?? []);
-        if (json.pagination) setPagination(json.pagination);
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [apiBase, debouncedSearch, statusFilter, kind, listKey],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadData(page, controller.signal);
-    return () => controller.abort();
-  }, [loadData, page]);
+  const { rows: items, pagination, setPage, loading, error, reload } =
+    usePaginatedList<PartnerRow>({
+      endpoint: apiBase,
+      dataKey: listKey,
+      filters: {
+        search: debouncedSearch,
+        isActive: statusFilter,
+      },
+      fallbackError: copy.loadError,
+      networkError: messages.common.networkError,
+      autoRefresh: false,
+    });
 
   async function handleToggleActive(row: PartnerRow, nextActive: boolean) {
     const confirmText = formatTemplate(
@@ -169,7 +97,7 @@ export function PartnerListClient({
           return;
         }
         if (json.message) toast.success(json.message);
-        await loadData(page);
+        await reload();
       } catch {
         toast.error(messages.common.networkError);
       }
@@ -229,7 +157,7 @@ export function PartnerListClient({
                 <th className="px-5 py-3.5 font-medium">
                   {messages.partners.colStatus}
                 </th>
-                <th className="px-5 py-3.5 text-right font-medium">
+                <th className="relative px-5 py-3.5 text-right font-medium">
                   <span className="sr-only">
                     {messages.partners.colActions}
                   </span>

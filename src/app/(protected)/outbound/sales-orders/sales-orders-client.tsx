@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { OutboundTabs } from "@/components/outbound/outbound-tabs";
@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateId, formatNumberId } from "@/lib/format";
-import { useAutoRefresh } from "@/hooks/use-auto-refresh";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   SO_STATUS_VALUES,
@@ -40,15 +40,6 @@ interface SalesOrderRow {
   createdAt: string;
 }
 
-interface PaginationMeta {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-}
-
-const PAGE_SIZE = 25;
-
 function soBadgeVariant(
   status: SalesOrderStatusValue,
 ): "default" | "secondary" | "destructive" | "outline" {
@@ -73,91 +64,23 @@ export function SalesOrdersClient({
   canManage: boolean;
 }) {
   const { messages } = useAppPreferences();
-  const [rows, setRows] = useState<SalesOrderRow[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const requestSeqRef = useRef(0);
-
-  const loadSalesOrders = useCallback(
-    async (signal?: AbortSignal, silent = false) => {
-      const seq = ++requestSeqRef.current;
-      if (!silent) {
-        setLoading(true);
-        setError(null);
-      }
-
-      try {
-        const params = new URLSearchParams({
-          page: String(page),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-        if (warehouseFilter) params.set("warehouseId", warehouseFilter);
-        if (statusFilter) params.set("status", statusFilter);
-
-        const res = await fetch(`/api/v1/sales-orders?${params.toString()}`, {
-          cache: "no-store",
-          signal,
-        });
-        const data = await res.json();
-        if (signal?.aborted || seq !== requestSeqRef.current) return;
-
-        if (!res.ok) {
-          if (!silent) {
-            setError(
-              data?.error?.message ?? messagesRef.current.outbound.soLoadError,
-            );
-          }
-          return;
-        }
-
-        setRows(data.salesOrders ?? []);
-        setPagination(
-          data.pagination ?? {
-            page,
-            pageSize: PAGE_SIZE,
-            total: 0,
-            totalPages: 1,
-          },
-        );
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        if (!silent) setError(messagesRef.current.common.networkError);
-      } finally {
-        if (!silent && !signal?.aborted && seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [page, debouncedSearch, warehouseFilter, statusFilter],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadSalesOrders(controller.signal);
-    return () => controller.abort();
-  }, [loadSalesOrders]);
-
-  useAutoRefresh(() => loadSalesOrders(undefined, true));
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, warehouseFilter, statusFilter]);
+  const { rows, pagination, setPage, loading, error } =
+    usePaginatedList<SalesOrderRow>({
+      endpoint: "/api/v1/sales-orders",
+      dataKey: "salesOrders",
+      filters: {
+        search: debouncedSearch,
+        warehouseId: warehouseFilter,
+        status: statusFilter,
+      },
+      fallbackError: messages.outbound.soLoadError,
+      networkError: messages.common.networkError,
+    });
 
   return (
     <div className="space-y-6">

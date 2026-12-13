@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { AppError } from "@/lib/errors";
 import { INITIAL_ROLES, PERMISSION_CATALOG } from "./permissions";
 import {
+  assertAnyPermission,
   assertAuthorized,
   assertSeparationOfDuties,
+  resolveAllowedWarehouseIds,
   type AuthenticatedActor,
 } from "./rbac";
 
@@ -89,5 +91,35 @@ describe("RBAC and separation of duties", () => {
     expect(controller?.permissions).not.toContain(
       "inventory.adjustment:approve",
     );
+  });
+
+  it("allows assertAnyPermission when at least one permission matches and rejects otherwise", () => {
+    const actor = makeActor({ permissions: new Set(["transfer:execute"]) });
+    expect(() =>
+      assertAnyPermission(actor, ["inventory:read", "transfer:execute"]),
+    ).not.toThrow();
+
+    expect(() =>
+      assertAnyPermission(
+        actor,
+        ["inventory:read", "return:manage"],
+        "Tidak diizinkan melihat retur.",
+      ),
+    ).toThrow("Tidak diizinkan melihat retur.");
+  });
+
+  it("scopes warehouse list queries via resolveAllowedWarehouseIds and blocks unauthorized warehouses", () => {
+    const actor = makeActor({ warehouseIds: new Set(["wh-1", "wh-2"]) });
+
+    expect(resolveAllowedWarehouseIds(actor)).toEqual(["wh-1", "wh-2"]);
+    expect(resolveAllowedWarehouseIds(actor, "wh-2")).toEqual(["wh-2"]);
+
+    try {
+      resolveAllowedWarehouseIds(actor, "wh-99");
+      expect.unreachable("Should have thrown");
+    } catch (err) {
+      expect(err).toBeInstanceOf(AppError);
+      expect((err as AppError).statusCode).toBe(403);
+    }
   });
 });

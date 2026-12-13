@@ -1,12 +1,7 @@
-import { NextResponse } from "next/server";
-import { validationError } from "@/lib/errors";
-import { withIdempotency } from "@/server/http/idempotency";
 import {
-  assertSameOrigin,
-  extractRequestMeta,
-  handleApiRoute,
-  parseJsonBody,
-  requireSession,
+  handleAuthGet,
+  handleIdempotentPost,
+  parseSearchParams,
 } from "@/server/http/route";
 import {
   createShipmentSchema,
@@ -18,41 +13,18 @@ import {
 } from "@/server/modules/outbound/shipment.service";
 
 export async function GET(request: Request) {
-  return handleApiRoute(async () => {
-    const session = await requireSession();
-    const url = new URL(request.url);
-    const rawParams: Record<string, string> = {};
-    for (const [k, v] of url.searchParams.entries()) {
-      if (v.trim() !== "") rawParams[k] = v;
-    }
-
-    const parsed = listShipmentsQuerySchema.safeParse(rawParams);
-    if (!parsed.success) {
-      throw validationError(
-        parsed.error.issues[0]?.message ?? "Parameter pencarian tidak valid.",
-      );
-    }
-
-    const result = await listShipments(session.actor, parsed.data);
-    return NextResponse.json(result);
-  });
+  return handleAuthGet((actor) =>
+    listShipments(actor, parseSearchParams(request, listShipmentsQuerySchema)),
+  );
 }
 
 export async function POST(request: Request) {
-  return handleApiRoute(async () => {
-    assertSameOrigin(request);
-    const session = await requireSession();
-    const body = await parseJsonBody(request, createShipmentSchema);
-    return withIdempotency(
-      { request, actorId: session.actor.userId, requestPayload: body },
-      async () => {
-        const created = await createShipment(
-          session.actor,
-          body,
-          extractRequestMeta(request),
-        );
-        return { status: 201, body: { shipment: created } };
-      },
-    );
-  });
+  return handleIdempotentPost(
+    request,
+    { schema: createShipmentSchema },
+    async ({ actor, body, meta }) => ({
+      status: 201,
+      body: { shipment: await createShipment(actor, body, meta) },
+    }),
+  );
 }

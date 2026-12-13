@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { InventoryTabs } from "@/components/inventory/inventory-tabs";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { formatNumberId } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
@@ -54,15 +55,6 @@ interface SummaryTotals {
   totalDamaged: number;
 }
 
-interface PaginationMeta {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-}
-
-const PAGE_SIZE = 25;
-
 function statusBadgeVariant(
   status: StockStatusValue,
 ): "default" | "destructive" | "secondary" | "outline" {
@@ -86,7 +78,6 @@ export function InventoryBalancesClient({
   warehouses: WarehouseOption[];
 }) {
   const { messages } = useAppPreferences();
-  const [balances, setBalances] = useState<BalanceRow[]>([]);
   const [summary, setSummary] = useState<SummaryTotals>({
     totalOnHand: 0,
     totalReserved: 0,
@@ -94,93 +85,27 @@ export function InventoryBalancesClient({
     totalQuarantine: 0,
     totalDamaged: 0,
   });
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const requestSeqRef = useRef(0);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, warehouseFilter, statusFilter]);
-
-  const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
-      const seq = ++requestSeqRef.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedSearch.trim()) {
-          params.set("search", debouncedSearch.trim());
-        }
-        if (warehouseFilter) {
-          params.set("warehouseId", warehouseFilter);
-        }
-        if (statusFilter) {
-          params.set("status", statusFilter);
-        }
-
-        const res = await fetch(
-          `/api/v1/inventory/balances?${params.toString()}`,
-          { signal },
-        );
-        const payload = (await res.json()) as {
-          balances?: BalanceRow[];
-          summary?: SummaryTotals;
-          pagination?: PaginationMeta;
-          error?: { message?: string };
-        };
-
-        if (seq !== requestSeqRef.current) return;
-
-        if (!res.ok) {
-          setError(
-            payload.error?.message ?? messagesRef.current.inventory.loadBalancesError,
-          );
-          return;
-        }
-
-        setBalances(payload.balances ?? []);
-        if (payload.summary) {
-          setSummary(payload.summary);
-        }
-        if (payload.pagination) {
-          setPagination(payload.pagination);
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        setError(messagesRef.current.common.networkError);
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [debouncedSearch, warehouseFilter, statusFilter],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadData(page, controller.signal);
-    return () => controller.abort();
-  }, [page, loadData]);
+  const { rows: balances, pagination, setPage, loading, error } =
+    usePaginatedList<BalanceRow>({
+      endpoint: "/api/v1/inventory/balances",
+      dataKey: "balances",
+      filters: {
+        search: debouncedSearch,
+        warehouseId: warehouseFilter,
+        status: statusFilter,
+      },
+      fallbackError: messages.inventory.loadBalancesError,
+      networkError: messages.common.networkError,
+      autoRefresh: false,
+      onSuccess: (payload) => {
+        if (payload.summary) setSummary(payload.summary as SummaryTotals);
+      },
+    });
 
   return (
     <div className="space-y-6">

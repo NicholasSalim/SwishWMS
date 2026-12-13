@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { conflictError, validationError } from "@/lib/errors";
 import { prisma } from "@/server/db/prisma";
+import { isUniqueConstraintError } from "@/server/db/utils";
 
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_KEY_LENGTH = 128;
@@ -89,15 +90,6 @@ function extractIdempotencyKey(request: Request): string | null {
     throw validationError("Header Idempotency-Key tidak valid.");
   }
   return trimmed;
-}
-
-function isUniqueConstraintError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: unknown }).code === "P2002"
-  );
 }
 
 function sleep(ms: number): Promise<void> {

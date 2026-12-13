@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { ReportTabs } from "@/components/reports/report-tabs";
@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { downloadCsv } from "@/lib/csv";
 import { formatNumberId } from "@/lib/format";
 import type { ReportWarehouseOption } from "../_helpers";
+import { useReportQuery } from "../_use-report-query";
 
 interface PerformanceReportPayload {
   inbound: {
@@ -47,56 +48,12 @@ export function PerformanceReportClient({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  const [data, setData] = useState<PerformanceReportPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchReport = useCallback(
-    async (signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      if (warehouseId) params.set("warehouseId", warehouseId);
-      if (dateFrom) params.set("dateFrom", dateFrom);
-      if (dateTo) params.set("dateTo", dateTo);
-
-      const res = await fetch(
-        `/api/v1/reports/performance?${params.toString()}`,
-        { signal },
-      );
-      const json = await res.json();
-      if (signal?.aborted) return;
-      if (!res.ok) {
-        setError(
-          json.error?.message ??
-            json.message ??
-            messages.reports.performance.loadError,
-        );
-        return;
-      }
-      setData(json as PerformanceReportPayload);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setError(messages.common.networkError);
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
-    }
-  }, [
-    warehouseId,
-    dateFrom,
-    dateTo,
-    messages.reports.performance.loadError,
-    messages.common.networkError,
-  ]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchReport(controller.signal);
-    return () => controller.abort();
-  }, [fetchReport]);
+  const { data, loading, error } = useReportQuery<PerformanceReportPayload>({
+    endpoint: "/api/v1/reports/performance",
+    params: { warehouseId, dateFrom, dateTo },
+    fallbackError: messages.reports.performance.loadError,
+    networkError: messages.common.networkError,
+  });
 
   function handleExportCsv() {
     if (!data) return;

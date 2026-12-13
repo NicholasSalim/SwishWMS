@@ -1,7 +1,6 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
 import { prisma } from "@/server/db/prisma";
-import { getCurrentSession } from "@/server/http/route";
 import { decimalToNumber, roundQty } from "@/server/modules/inventory/inventory.service";
 import { hasPermission } from "@/server/security/rbac";
 import { NewDoClient } from "./new-do-client";
@@ -11,9 +10,7 @@ export default async function NewDeliveryOrderPage({
 }: {
   searchParams: Promise<{ salesOrderId?: string }>;
 }) {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   if (!hasPermission(session.actor, "do:manage")) {
     return (

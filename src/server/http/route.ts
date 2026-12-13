@@ -10,7 +10,12 @@ import {
   unauthorizedError,
   validationError,
 } from "@/lib/errors";
+import {
+  withIdempotency,
+  type IdempotentResult,
+} from "@/server/http/idempotency";
 import { logger } from "@/server/logging/logger";
+import type { AuthenticatedActor } from "@/server/security/rbac";
 import {
   buildSessionCookieOptions,
   SESSION_COOKIE_NAME,
@@ -100,6 +105,22 @@ export async function clearSessionCookie() {
 
 const MAX_JSON_BODY_BYTES = 512 * 1024; // 512 KiB
 
+function assertHeaderHostMatches(
+  headerValue: string,
+  headerLabel: string,
+  host: string,
+): void {
+  let headerHost: string;
+  try {
+    headerHost = new URL(headerValue).host;
+  } catch {
+    throw validationError(`Header ${headerLabel} permintaan tidak valid.`);
+  }
+  if (headerHost.toLowerCase() !== host.toLowerCase()) {
+    throw validationError("Permintaan lintas-origin tidak diizinkan.");
+  }
+}
+
 /**
  * Defense-in-depth CSRF check for cookie-authenticated mutations:
  * rejects cross-site Sec-Fetch-Site headers and verifies Origin (or Referer
@@ -114,37 +135,17 @@ export function assertSameOrigin(request: Request): void {
   const rawHost =
     request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   const host = rawHost?.split(",")[0]?.trim();
-  if (!host) {
-    return;
-  }
+  if (!host) return;
 
   const origin = request.headers.get("origin");
   if (origin) {
-    let originHost: string;
-    try {
-      originHost = new URL(origin).host;
-    } catch {
-      throw validationError("Header Origin permintaan tidak valid.");
-    }
-
-    if (originHost.toLowerCase() !== host.toLowerCase()) {
-      throw validationError("Permintaan lintas-origin tidak diizinkan.");
-    }
+    assertHeaderHostMatches(origin, "Origin", host);
     return;
   }
 
   const referer = request.headers.get("referer");
   if (referer) {
-    let refererHost: string;
-    try {
-      refererHost = new URL(referer).host;
-    } catch {
-      throw validationError("Header Referer permintaan tidak valid.");
-    }
-
-    if (refererHost.toLowerCase() !== host.toLowerCase()) {
-      throw validationError("Permintaan lintas-origin tidak diizinkan.");
-    }
+    assertHeaderHostMatches(referer, "Referer", host);
   }
 }
 
@@ -252,4 +253,123 @@ export async function handleApiRoute(
     }
     return response;
   }
+}
+
+export type IdRouteContext = { params: Promise<{ id: string }> };
+
+export function parseSearchParams<T>(
+  request: Request,
+  schema: {
+    safeParse: (data: unknown) =>
+      | { success: true; data: T }
+      | { success: false; error: { issues: Array<{ message?: string }> } };
+  },
+  messageOrOptions:
+    | string
+    | { fallbackMessage?: string; fixedMessage?: string } = "Parameter pencarian tidak valid.",
+): T {
+  const rawParams: Record<string, string> = {};
+  for (const [k, v] of new URL(request.url).searchParams.entries()) {
+    if (v.trim() !== "") rawParams[k] = v;
+  }
+  const parsed = schema.safeParse(rawParams);
+  if (!parsed.success) {
+    if (typeof messageOrOptions === "object" && messageOrOptions.fixedMessage) {
+      throw validationError(messageOrOptions.fixedMessage);
+    }
+    const fallback =
+      typeof messageOrOptions === "string"
+        ? messageOrOptions
+        : (messageOrOptions.fallbackMessage ?? "Parameter pencarian tidak valid.");
+    throw validationError(parsed.error.issues[0]?.message ?? fallback);
+  }
+  return parsed.data;
+}
+
+export function handleAuthGet(
+  handler: (actor: AuthenticatedActor) => Promise<unknown>,
+): Promise<NextResponse> {
+  return handleApiRoute(async () => {
+    const session = await requireSession();
+    return NextResponse.json(await handler(session.actor));
+  });
+}
+
+interface MutationRouteOptions {
+  context?: IdRouteContext;
+  schema?: { parse: (data: unknown) => unknown };
+  allowEmpty?: boolean;
+}
+
+type ResolvedId<O> = O extends { context: IdRouteContext } ? string : undefined;
+type ResolvedBody<O> = O extends {
+  schema: { parse: (data: unknown) => infer B };
+}
+  ? B
+  : undefined;
+
+interface MutationRouteContext<O extends MutationRouteOptions> {
+  session: ValidatedSession;
+  actor: AuthenticatedActor;
+  id: ResolvedId<O>;
+  body: ResolvedBody<O>;
+  meta: RequestMeta;
+}
+
+async function resolveMutationContext<O extends MutationRouteOptions>(
+  request: Request,
+  options: O,
+): Promise<MutationRouteContext<O>> {
+  assertSameOrigin(request);
+  const session = await requireSession();
+  const id = (
+    options.context ? parseRouteId((await options.context.params).id) : undefined
+  ) as ResolvedId<O>;
+  const body = (
+    options.schema
+      ? await parseJsonBody(
+          request,
+          options.schema,
+          options.allowEmpty ? { allowEmpty: true } : undefined,
+        )
+      : undefined
+  ) as ResolvedBody<O>;
+  return {
+    session,
+    actor: session.actor,
+    id,
+    body,
+    meta: extractRequestMeta(request),
+  };
+}
+
+export function handleIdempotentPost<T, O extends MutationRouteOptions>(
+  request: Request,
+  options: O,
+  handler: (ctx: MutationRouteContext<O>) => Promise<IdempotentResult<T>>,
+): Promise<NextResponse> {
+  return handleApiRoute(async () => {
+    const ctx = await resolveMutationContext(request, options);
+    let requestPayload: unknown = null;
+    if (options.schema) {
+      requestPayload = ctx.body;
+    } else if (ctx.id) {
+      requestPayload = { id: ctx.id };
+    }
+    return withIdempotency(
+      { request, actorId: ctx.actor.userId, requestPayload },
+      () => handler(ctx),
+    );
+  });
+}
+
+export function handleAuthMutation<T, O extends MutationRouteOptions>(
+  request: Request,
+  options: O,
+  handler: (ctx: MutationRouteContext<O>) => Promise<T>,
+): Promise<NextResponse> {
+  return handleApiRoute(async () => {
+    const ctx = await resolveMutationContext(request, options);
+    return NextResponse.json(await handler(ctx));
+  });
 }

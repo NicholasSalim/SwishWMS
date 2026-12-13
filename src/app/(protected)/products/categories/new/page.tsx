@@ -1,13 +1,10 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
-import { getCurrentSession } from "@/server/http/route";
 import { hasPermission } from "@/server/security/rbac";
 import { NewCategoryClient } from "./new-category-client";
 
 export default async function NewCategoryPage() {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   if (!hasPermission(session.actor, "master_data:manage")) {
     return (

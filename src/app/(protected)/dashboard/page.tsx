@@ -1,17 +1,10 @@
-import { redirect } from "next/navigation";
-import { getCurrentSession } from "@/server/http/route";
+import { requirePageSession } from "@/server/http/page";
 import { getDashboardOperationalSummary } from "@/server/modules/reports/reports.service";
 import { hasPermission } from "@/server/security/rbac";
 import { DashboardClient } from "./dashboard-client";
 
 export default async function DashboardPage() {
-  const session = await getCurrentSession();
-  if (!session) {
-    redirect("/login");
-  }
-  if (session.actor.mustChangePassword) {
-    redirect("/settings/account");
-  }
+  const session = await requirePageSession();
 
   const { actor } = session;
   const operationalSummary = await getDashboardOperationalSummary(actor);

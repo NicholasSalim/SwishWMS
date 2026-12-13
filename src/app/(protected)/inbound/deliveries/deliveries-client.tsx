@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { InboundTabs } from "@/components/inbound/inbound-tabs";
@@ -19,7 +19,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKeyedSubmitLock } from "@/hooks/use-submit-lock";
 import { formatDateTimeId } from "@/lib/format";
-import { useAutoRefresh } from "@/hooks/use-auto-refresh";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   DELIVERY_STATUS_VALUES,
@@ -50,15 +50,6 @@ interface DeliveryRow {
   createdAt: string;
 }
 
-interface PaginationMeta {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-}
-
-const PAGE_SIZE = 25;
-
 function deliveryBadgeVariant(
   status: InboundDeliveryStatusValue,
 ): "default" | "secondary" | "destructive" | "outline" {
@@ -85,86 +76,24 @@ export function DeliveriesClient({
   const { messages } = useAppPreferences();
   const confirm = useConfirm();
   const toast = useToast();
-  const [rows, setRows] = useState<DeliveryRow[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    pageSize: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
   const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
-  const [error, setError] = useState<string | null>(null);
 
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const requestSeqRef = useRef(0);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, warehouseFilter, statusFilter]);
-
-  const loadData = useCallback(
-    async (targetPage: number, signal?: AbortSignal, silent = false) => {
-      const seq = ++requestSeqRef.current;
-      if (!silent) {
-        setLoading(true);
-        setError(null);
-      }
-      try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          pageSize: String(PAGE_SIZE),
-        });
-        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-        if (warehouseFilter) params.set("warehouseId", warehouseFilter);
-        if (statusFilter) params.set("status", statusFilter);
-
-        const res = await fetch(
-          `/api/v1/inbound-deliveries?${params.toString()}`,
-          { signal },
-        );
-        const payload = (await res.json()) as {
-          deliveries?: DeliveryRow[];
-          pagination?: PaginationMeta;
-          error?: { message?: string };
-        };
-
-        if (seq !== requestSeqRef.current) return;
-        if (!res.ok) {
-          if (!silent) {
-            setError(
-              payload.error?.message ?? messagesRef.current.inbound.delLoadError,
-            );
-          }
-          return;
-        }
-
-        setRows(payload.deliveries ?? []);
-        if (payload.pagination) setPagination(payload.pagination);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        if (!silent) setError(messagesRef.current.common.networkError);
-      } finally {
-        if (!silent && seq === requestSeqRef.current) setLoading(false);
-      }
-    },
-    [debouncedSearch, warehouseFilter, statusFilter],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadData(page, controller.signal);
-    return () => controller.abort();
-  }, [page, loadData]);
-
-  useAutoRefresh(() => loadData(page, undefined, true));
+  const { rows, pagination, setPage, loading, error, reload } =
+    usePaginatedList<DeliveryRow>({
+      endpoint: "/api/v1/inbound-deliveries",
+      dataKey: "deliveries",
+      filters: {
+        search: debouncedSearch,
+        warehouseId: warehouseFilter,
+        status: statusFilter,
+      },
+      fallbackError: messages.inbound.delLoadError,
+      networkError: messages.common.networkError,
+    });
 
   async function updateStatus(
     row: DeliveryRow,
@@ -196,7 +125,7 @@ export function DeliveriesClient({
           return;
         }
         toast.success(messages.toasts.deliveryUpdated);
-        await loadData(page);
+        await reload();
       } catch {
         toast.error(messages.common.networkError);
       }

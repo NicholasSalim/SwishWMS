@@ -1,7 +1,7 @@
-import { redirect } from "next/navigation";
+import { requirePageSession } from "@/server/http/page";
 import { Alert } from "@/components/ui/alert";
 import { prisma } from "@/server/db/prisma";
-import { getCurrentSession, parseRouteId } from "@/server/http/route";
+import { parseRouteId } from "@/server/http/route";
 import { getReturnById } from "@/server/modules/inventory-control/return.service";
 import { hasPermission } from "@/server/security/rbac";
 import { ReturnDetailClient } from "./return-detail-client";
@@ -11,9 +11,7 @@ export default async function ReturnDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await getCurrentSession();
-  if (!session) redirect("/login");
-  if (session.actor.mustChangePassword) redirect("/settings/account");
+  const session = await requirePageSession();
 
   const { id } = await params;
   let returnOrder;
