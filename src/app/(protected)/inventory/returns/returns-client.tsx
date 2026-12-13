@@ -56,7 +56,6 @@ export function ReturnsClient({
       },
       fallbackError: messages.inventoryControl.retLoadError,
       networkError: messages.common.networkError,
-      autoRefresh: false,
     });
 
   return (

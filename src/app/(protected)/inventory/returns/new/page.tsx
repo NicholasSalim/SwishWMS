@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
 import { hasPermission } from "@/server/security/rbac";
 import { NewReturnClient } from "./new-return-client";
@@ -9,9 +9,7 @@ export default async function NewReturnPage() {
 
   if (!hasPermission(session.actor, "return:manage")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mencatat retur barang.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mencatat retur barang." />
     );
   }
 

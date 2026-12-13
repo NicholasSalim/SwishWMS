@@ -1,4 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { Alert } from "@/components/ui/alert";
 import { parseRouteId } from "@/server/http/route";
 import { getSalesOrderById } from "@/server/modules/outbound/so.service";
@@ -14,9 +15,7 @@ export default async function SalesOrderDetailPage({
 
   if (!hasPermission(session.actor, "so:read")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk melihat Sales Order ini.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk melihat Sales Order ini." />
     );
   }
 

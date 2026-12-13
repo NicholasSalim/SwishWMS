@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
 import { hasPermission } from "@/server/security/rbac";
 import { NewDeliveryClient } from "./new-delivery-client";
@@ -13,9 +13,7 @@ export default async function NewInboundDeliveryPage({
 
   if (!hasPermission(session.actor, "inbound_delivery:manage")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mendaftarkan kedatangan barang masuk.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mendaftarkan kedatangan barang masuk." />
     );
   }
 

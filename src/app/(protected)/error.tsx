@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
+import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Button } from "@/components/ui/button";
 
 export default function ProtectedError({
@@ -11,6 +12,9 @@ export default function ProtectedError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { locale } = useAppPreferences();
+  const isEn = locale === "en";
+
   useEffect(() => {
     console.error("[SwishWMS Error Boundary]", error.digest ?? error.message);
   }, [error]);
@@ -22,11 +26,12 @@ export default function ProtectedError({
       </div>
       <div className="space-y-1">
         <h1 className="text-lg font-semibold">
-          Terjadi Kesalahan / Something Went Wrong
+          {isEn ? "Something Went Wrong" : "Terjadi Kesalahan"}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Permintaan tidak dapat diproses saat ini. Silakan coba muat ulang
-          halaman ini.
+          {isEn
+            ? "Your request could not be processed right now. Please try reloading this page."
+            : "Permintaan tidak dapat diproses saat ini. Silakan coba muat ulang halaman ini."}
         </p>
         {error.digest ? (
           <p className="font-mono text-xs text-muted-foreground">
@@ -36,7 +41,7 @@ export default function ProtectedError({
       </div>
       <Button type="button" onClick={reset} size="sm">
         <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-        Coba Lagi / Try Again
+        {isEn ? "Try Again" : "Coba Lagi"}
       </Button>
     </div>
   );

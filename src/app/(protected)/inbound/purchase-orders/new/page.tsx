@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
 import { hasPermission } from "@/server/security/rbac";
 import { NewPoClient } from "./new-po-client";
@@ -9,9 +9,7 @@ export default async function NewPurchaseOrderPage() {
 
   if (!hasPermission(session.actor, "po:manage")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk membuat Purchase Order.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk membuat Purchase Order." />
     );
   }
 

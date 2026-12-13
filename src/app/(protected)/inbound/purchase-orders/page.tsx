@@ -1,5 +1,5 @@
 import { requirePageSession, getAssignedWarehouses } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { hasPermission } from "@/server/security/rbac";
 import { PurchaseOrdersClient } from "./purchase-orders-client";
 
@@ -8,9 +8,7 @@ export default async function PurchaseOrdersPage() {
 
   if (!hasPermission(session.actor, "po:read")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mengakses Purchase Order.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mengakses Purchase Order." />
     );
   }
 

@@ -14,6 +14,11 @@ export type ThemeMode = "dark" | "light";
 
 const THEME_STORAGE_KEY = "swish_wms_theme";
 const LOCALE_STORAGE_KEY = "swish_wms_locale";
+export const LOCALE_COOKIE_NAME = "swish_locale";
+
+function persistLocaleCookie(locale: Locale) {
+  document.cookie = `${LOCALE_COOKIE_NAME}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}
 
 interface AppPreferencesContextValue {
   theme: ThemeMode;
@@ -46,6 +51,7 @@ export function AppPreferencesProvider({
     const savedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY);
     const initialLocale: Locale = savedLocale === "en" ? "en" : "id";
     document.documentElement.lang = initialLocale;
+    persistLocaleCookie(initialLocale);
     setLocaleState(initialLocale);
   }, []);
 
@@ -82,6 +88,7 @@ export function AppPreferencesProvider({
   const setLocale = useCallback((next: Locale) => {
     document.documentElement.lang = next;
     window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    persistLocaleCookie(next);
     setLocaleState(next);
   }, []);
 

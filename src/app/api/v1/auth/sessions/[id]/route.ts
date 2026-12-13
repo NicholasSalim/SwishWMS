@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
 import {
   assertSameOrigin,
   extractRequestMeta,
   handleApiRoute,
+  localizedJson,
   parseRouteId,
   requireSession,
 } from "@/server/http/route";
@@ -23,6 +23,6 @@ export async function DELETE(
       id,
       meta,
     );
-    return NextResponse.json(result, { status: 200 });
+    return localizedJson(result, { status: 200 });
   });
 }

@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
 import { hasPermission } from "@/server/security/rbac";
 import { InventoryBalancesClient } from "./inventory-balances-client";
@@ -9,9 +9,7 @@ export default async function InventoryPage() {
 
   if (!hasPermission(session.actor, "inventory:read")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mengakses data inventaris.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mengakses data inventaris." />
     );
   }
 

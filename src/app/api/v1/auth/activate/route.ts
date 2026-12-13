@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
 import {
   assertSameOrigin,
   extractRequestMeta,
   handleApiRoute,
+  localizedJson,
   parseJsonBody,
 } from "@/server/http/route";
 import { activateAccountSchema } from "@/server/modules/auth/auth.schema";
@@ -14,6 +14,6 @@ export async function POST(request: Request) {
     const input = await parseJsonBody(request, activateAccountSchema);
     const meta = extractRequestMeta(request);
     const result = await activateAccount(input, meta);
-    return NextResponse.json(result, { status: 200 });
+    return localizedJson(result, { status: 200 });
   });
 }

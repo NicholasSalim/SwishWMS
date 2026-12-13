@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
 import { hasPermission } from "@/server/security/rbac";
 import { NewReceivingClient } from "./new-receiving-client";
@@ -13,9 +13,7 @@ export default async function NewReceivingPage({
 
   if (!hasPermission(session.actor, "receiving:execute")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk memulai sesi penerimaan barang.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk memulai sesi penerimaan barang." />
     );
   }
 

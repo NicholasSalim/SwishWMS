@@ -55,7 +55,6 @@ export function StockCountsClient({
       },
       fallbackError: messages.inventoryControl.cntLoadError,
       networkError: messages.common.networkError,
-      autoRefresh: false,
     });
 
   return (

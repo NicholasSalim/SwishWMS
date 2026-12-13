@@ -1,6 +1,6 @@
 import { requirePageSession } from "@/server/http/page";
 import { PartnerFormClient } from "@/components/partners/partner-form-client";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { hasPermission } from "@/server/security/rbac";
 
 export default async function EditSupplierPage({
@@ -12,9 +12,7 @@ export default async function EditSupplierPage({
 
   if (!hasPermission(session.actor, "master_data:manage")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mengelola data pemasok.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mengelola data pemasok." />
     );
   }
 

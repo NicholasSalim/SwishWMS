@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { hasPermission } from "@/server/security/rbac";
 import { RecoverEmployeeClient } from "./recover-employee-client";
 
@@ -12,9 +12,7 @@ export default async function RecoverEmployeePage({
 
   if (!hasPermission(session.actor, "account:recover")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk memulihkan akun karyawan.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk memulihkan akun karyawan." />
     );
   }
 

@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
 import { unauthorizedError } from "@/lib/errors";
 import {
   assertSameOrigin,
   extractRequestMeta,
   getCurrentSession,
   handleApiRoute,
+  localizedJson,
   parseJsonBody,
 } from "@/server/http/route";
 import { changePasswordSchema } from "@/server/modules/auth/auth.schema";
@@ -26,6 +26,6 @@ export async function POST(request: Request) {
       input,
       meta,
     );
-    return NextResponse.json(result, { status: 200 });
+    return localizedJson(result, { status: 200 });
   });
 }

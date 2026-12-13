@@ -52,7 +52,6 @@ export function TransfersClient({
       },
       fallbackError: messages.inventoryControl.trfLoadError,
       networkError: messages.common.networkError,
-      autoRefresh: false,
     });
 
   return (

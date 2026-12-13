@@ -66,7 +66,6 @@ export function InventoryMovementsClient({
       },
       fallbackError: messages.inventory.loadMovementsError,
       networkError: messages.common.networkError,
-      autoRefresh: false,
     });
 
   return (

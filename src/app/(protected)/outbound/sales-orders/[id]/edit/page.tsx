@@ -1,4 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { Alert } from "@/components/ui/alert";
 import { prisma } from "@/server/db/prisma";
 import { parseRouteId } from "@/server/http/route";
@@ -15,9 +16,7 @@ export default async function EditSalesOrderPage({
 
   if (!hasPermission(session.actor, "so:manage")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mengubah Sales Order.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mengubah Sales Order." />
     );
   }
 
@@ -35,9 +34,7 @@ export default async function EditSalesOrderPage({
 
   if (so.status !== "DRAFT") {
     return (
-      <Alert variant="error">
-        Hanya Sales Order berstatus DRAFT yang dapat diubah.
-      </Alert>
+      <ServerAlert message="Hanya Sales Order berstatus DRAFT yang dapat diubah." />
     );
   }
 

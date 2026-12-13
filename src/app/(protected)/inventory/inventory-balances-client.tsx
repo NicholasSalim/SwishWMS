@@ -101,7 +101,6 @@ export function InventoryBalancesClient({
       },
       fallbackError: messages.inventory.loadBalancesError,
       networkError: messages.common.networkError,
-      autoRefresh: false,
       onSuccess: (payload) => {
         if (payload.summary) setSummary(payload.summary as SummaryTotals);
       },

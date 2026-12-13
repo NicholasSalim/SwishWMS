@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import {
   assertSameOrigin,
   clearSessionCookie,
   extractRequestMeta,
   handleApiRoute,
+  localizedJson,
   parseJsonBody,
 } from "@/server/http/route";
 import { resetPasswordSchema } from "@/server/modules/auth/auth.schema";
@@ -16,6 +16,6 @@ export async function POST(request: Request) {
     const meta = extractRequestMeta(request);
     const result = await resetPasswordWithToken(input, meta);
     await clearSessionCookie();
-    return NextResponse.json(result, { status: 200 });
+    return localizedJson(result, { status: 200 });
   });
 }

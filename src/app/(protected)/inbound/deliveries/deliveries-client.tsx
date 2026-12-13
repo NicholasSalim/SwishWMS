@@ -275,6 +275,17 @@ export function DeliveriesClient({
                   }
                   if (
                     canManage &&
+                    row.status === "COMPLETED" &&
+                    row.purchaseOrder.status === "PARTIALLY_RECEIVED"
+                  ) {
+                    actions.push({
+                      kind: "link",
+                      label: messages.inbound.delRegisterNextDelivery,
+                      href: "/inbound/deliveries/new",
+                    });
+                  }
+                  if (
+                    canManage &&
                     (row.status === "SCHEDULED" || row.status === "ARRIVED")
                   ) {
                     actions.push({
@@ -320,9 +331,17 @@ export function DeliveriesClient({
                         ) : null}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge variant={deliveryBadgeVariant(row.status)}>
-                          {messages.inbound.delStatusLabels[row.status]}
-                        </Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge variant={deliveryBadgeVariant(row.status)}>
+                            {messages.inbound.delStatusLabels[row.status]}
+                          </Badge>
+                          {row.status === "COMPLETED" &&
+                          row.purchaseOrder.status === "PARTIALLY_RECEIVED" ? (
+                            <Badge variant="secondary" className="text-[10px]">
+                              {messages.inbound.delPoPartialBadge}
+                            </Badge>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
                         {row.arrivedAt ? formatDateTimeId(row.arrivedAt) : "—"}

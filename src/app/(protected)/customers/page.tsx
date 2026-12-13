@@ -1,6 +1,6 @@
 import { requirePageSession } from "@/server/http/page";
 import { PartnerListClient } from "@/components/partners/partner-list-client";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { hasPermission } from "@/server/security/rbac";
 
 export default async function CustomersPage() {
@@ -8,9 +8,7 @@ export default async function CustomersPage() {
 
   if (!hasPermission(session.actor, "master_data:read")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mengakses data pelanggan.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mengakses data pelanggan." />
     );
   }
 

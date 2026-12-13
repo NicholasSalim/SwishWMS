@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
 import { hasPermission } from "@/server/security/rbac";
 import { NewShipmentClient } from "./new-shipment-client";
@@ -13,9 +13,7 @@ export default async function NewShipmentPage({
 
   if (!hasPermission(session.actor, "dispatch:post")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk membuat pengiriman.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk membuat pengiriman." />
     );
   }
 

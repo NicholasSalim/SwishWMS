@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { hasPermission } from "@/server/security/rbac";
 import { AuditLogsClient } from "./audit-logs-client";
 
@@ -8,9 +8,7 @@ export default async function AdminAuditLogsPage() {
 
   if (!hasPermission(session.actor, "audit_log:read")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mengakses log audit sistem.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mengakses log audit sistem." />
     );
   }
 

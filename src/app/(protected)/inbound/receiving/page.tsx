@@ -1,5 +1,5 @@
 import { requirePageSession, getAssignedWarehouses } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { hasPermission } from "@/server/security/rbac";
 import { ReceivingListClient } from "./receiving-list-client";
 
@@ -15,9 +15,7 @@ export default async function ReceivingListPage() {
 
   if (!canRead) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk melihat data penerimaan barang.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk melihat data penerimaan barang." />
     );
   }
 

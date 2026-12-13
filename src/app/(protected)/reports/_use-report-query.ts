@@ -1,22 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 
 export function useReportQuery<TPayload>({
   endpoint,
   params,
   fallbackError,
   networkError,
+  autoRefresh = true,
 }: {
   endpoint: string;
   params: Record<string, string | undefined>;
   fallbackError: string;
   networkError: string;
+  autoRefresh?: boolean;
 }) {
   const [data, setData] = useState<TPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
   const fallbackRef = useRef(fallbackError);
   fallbackRef.current = fallbackError;
   const networkRef = useRef(networkError);
@@ -29,36 +33,48 @@ export function useReportQuery<TPayload>({
   }
   const queryKey = qs.toString();
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    setLoading(true);
-    setError(null);
+  const load = useCallback(
+    async (signal?: AbortSignal, silent = false) => {
+      const seq = ++requestSeqRef.current;
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
 
-    const url = queryKey ? `${endpoint}?${queryKey}` : endpoint;
-    fetch(url, { cache: "no-store", signal: controller.signal })
-      .then(async (res) => {
+      try {
+        const url = queryKey ? `${endpoint}?${queryKey}` : endpoint;
+        const res = await fetch(url, { cache: "no-store", signal });
         const json = await res.json();
-        if (!active || controller.signal.aborted) return;
+        if (signal?.aborted || seq !== requestSeqRef.current) return;
         if (!res.ok) {
-          setError(json.error?.message ?? json.message ?? fallbackRef.current);
+          if (!silent) {
+            setError(json.error?.message ?? json.message ?? fallbackRef.current);
+          }
           return;
         }
         setData(json as TPayload);
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        if (active) setError(networkRef.current);
-      })
-      .finally(() => {
-        if (active && !controller.signal.aborted) setLoading(false);
-      });
+        if (seq !== requestSeqRef.current) return;
+        if (!silent) setError(networkRef.current);
+      } finally {
+        if (!silent && !signal?.aborted && seq === requestSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [endpoint, queryKey],
+  );
 
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [endpoint, queryKey]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal, false);
+    return () => controller.abort();
+  }, [load]);
+
+  useAutoRefresh(() => {
+    if (autoRefresh) return load(undefined, true);
+  });
 
   return { data, loading, error };
 }

@@ -235,6 +235,57 @@ describe("http/route refactored helpers", () => {
         expect.any(Function),
       );
     });
+
+    it("translates error and success messages to English when swish_locale=en cookie is set", async () => {
+      mockCookiesGet.mockImplementation((name: string) =>
+        name === "swish_locale" ? { value: "en" } : { value: "valid-token" },
+      );
+      const req = new Request("https://wms.example.com/api/v1/warehouses", {
+        method: "POST",
+        headers: {
+          host: "wms.example.com",
+          origin: "https://wms.example.com",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ name: "WH" }),
+      });
+
+      const okRes = await handleIdempotentPost(
+        req,
+        { schema: z.object({ name: z.string() }) },
+        async () => ({ status: 201, body: { message: "Gudang berhasil dibuat." } }),
+      );
+      expect(okRes.status).toBe(201);
+      expect(await okRes.json()).toEqual({
+        message: "Warehouse created successfully.",
+      });
+
+      const badReq = new Request("https://wms.example.com/api/v1/purchase-orders", {
+        method: "POST",
+        headers: {
+          host: "wms.example.com",
+          origin: "https://wms.example.com",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ items: [] }),
+      });
+      const errRes = await handleIdempotentPost(
+        badReq,
+        {
+          schema: z.object({
+            items: z
+              .array(z.string())
+              .min(1, "Purchase Order minimal harus memiliki 1 baris produk."),
+          }),
+        },
+        async () => ({ status: 201, body: {} }),
+      );
+      expect(errRes.status).toBe(400);
+      const errJson = (await errRes.json()) as { error: { message: string } };
+      expect(errJson.error.message).toBe(
+        "Purchase Order must have at least 1 product line.",
+      );
+    });
   });
 
   describe("handleAuthMutation", () => {

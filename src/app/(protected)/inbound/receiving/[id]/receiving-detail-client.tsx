@@ -44,6 +44,7 @@ interface ReceivingDetailProps {
       purchaseOrder: {
         id: string;
         code: string;
+        status?: string;
         supplier: { id: string; code: string; name: string };
       };
     };
@@ -107,6 +108,14 @@ export function ReceivingDetailClient({
   });
 
   const { busyKey: savingLineId, runFor: runSaveLine } = useKeyedSubmitLock();
+  const [verifiedProductIds, setVerifiedProductIds] = useState<Set<string>>(
+    () =>
+      new Set(
+        receiving.items
+          .filter((i) => i.goodBaseQty > 0 || i.quarantineBaseQty > 0)
+          .map((i) => i.product.id),
+      ),
+  );
   const [highlightedProductId, setHighlightedProductId] = useState<string | null>(
     null,
   );
@@ -160,17 +169,64 @@ export function ReceivingDetailClient({
     (d) => d.status === "OPEN",
   ).length;
 
-  const approvedOveragesByProduct = new Map<string, number>();
-  const latestDecisionByProductType = new Map<string, DiscrepancyStatusValue>();
+  const latestDecisionByProductType = new Map<
+    string,
+    { status: DiscrepancyStatusValue; actualQty: number }
+  >();
   for (const d of receiving.discrepancies) {
     const key = `${d.product.id}:${d.type}`;
     if (!latestDecisionByProductType.has(key)) {
-      latestDecisionByProductType.set(key, d.status);
+      latestDecisionByProductType.set(key, {
+        status: d.status,
+        actualQty: d.actualQty,
+      });
     }
-    if (d.status === "APPROVED" && d.type === "EXCESS") {
-      const prev = approvedOveragesByProduct.get(d.product.id) ?? 0;
-      approvedOveragesByProduct.set(d.product.id, Math.max(prev, d.actualQty));
+  }
+
+  function inferDiscrepancyType(item: ReceivingDetailProps["receiving"]["items"][number]): DiscrepancyTypeValue {
+    const total = Number((item.goodBaseQty + item.quarantineBaseQty).toFixed(6));
+    if (total > item.expectedBaseQty) return "EXCESS";
+    if (item.quarantineBaseQty > 0) return "DAMAGED";
+    return "SHORTAGE";
+  }
+
+  function findDefaultDiscrepancyLine() {
+    const overageLine = receiving.items.find((item) => {
+      const receivedTotal = Number(
+        (item.goodBaseQty + item.quarantineBaseQty).toFixed(6),
+      );
+      if (receivedTotal <= item.expectedBaseQty) return false;
+      const latestExcess = latestDecisionByProductType.get(
+        `${item.product.id}:EXCESS`,
+      );
+      return (
+        !latestExcess ||
+        latestExcess.status !== "APPROVED" ||
+        Math.abs(receivedTotal - latestExcess.actualQty) > 0.000001
+      );
+    });
+    if (overageLine) return overageLine;
+
+    const varianceLine = receiving.items.find((item) => {
+      const receivedTotal = Number(
+        (item.goodBaseQty + item.quarantineBaseQty).toFixed(6),
+      );
+      return receivedTotal !== item.expectedBaseQty || item.quarantineBaseQty > 0;
+    });
+    return varianceLine ?? receiving.items[0];
+  }
+
+  function openDiscrepancyForm() {
+    if (showDiscForm) {
+      setShowDiscForm(false);
+      return;
     }
+    const targetLine = findDefaultDiscrepancyLine();
+    if (targetLine) {
+      setDiscProductId(targetLine.product.id);
+      setDiscType(inferDiscrepancyType(targetLine));
+    }
+    setShowDiscForm(true);
   }
 
   const unapprovedOverageCount = receiving.items.filter((item) => {
@@ -178,8 +234,14 @@ export function ReceivingDetailClient({
       (item.goodBaseQty + item.quarantineBaseQty).toFixed(6),
     );
     if (receivedTotal <= item.expectedBaseQty) return false;
-    const approvedMax = approvedOveragesByProduct.get(item.product.id);
-    return approvedMax === undefined || receivedTotal > approvedMax;
+    const latestExcess = latestDecisionByProductType.get(
+      `${item.product.id}:EXCESS`,
+    );
+    return (
+      !latestExcess ||
+      latestExcess.status !== "APPROVED" ||
+      Math.abs(receivedTotal - latestExcess.actualQty) > 0.000001
+    );
   }).length;
 
   const rejectedConflictCount = receiving.items.filter((item) => {
@@ -187,22 +249,22 @@ export function ReceivingDetailClient({
       (item.goodBaseQty + item.quarantineBaseQty).toFixed(6),
     );
     if (
-      latestDecisionByProductType.get(`${item.product.id}:SHORTAGE`) ===
+      latestDecisionByProductType.get(`${item.product.id}:SHORTAGE`)?.status ===
         "REJECTED" &&
       receivedTotal < item.expectedBaseQty
     ) {
       return true;
     }
     if (
-      latestDecisionByProductType.get(`${item.product.id}:DAMAGED`) ===
+      latestDecisionByProductType.get(`${item.product.id}:DAMAGED`)?.status ===
         "REJECTED" &&
       item.quarantineBaseQty > 0
     ) {
       return true;
     }
     if (
-      latestDecisionByProductType.get(`${item.product.id}:WRONG_ITEM`) ===
-        "REJECTED" &&
+      latestDecisionByProductType.get(`${item.product.id}:WRONG_ITEM`)
+        ?.status === "REJECTED" &&
       receivedTotal > 0
     ) {
       return true;
@@ -417,7 +479,7 @@ export function ReceivingDetailClient({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setShowDiscForm((prev) => !prev)}
+              onClick={openDiscrepancyForm}
             >
               <AlertTriangle className="mr-1.5 h-4 w-4" />
               {messages.inbound.rcvReportDiscrepancy}
@@ -463,6 +525,26 @@ export function ReceivingDetailClient({
           )}{" "}
           ({formatDateTimeId(receiving.grn.confirmedAt)} ·{" "}
           {receiving.grn.confirmedBy.fullName})
+        </Alert>
+      ) : null}
+
+      {receiving.grn &&
+      receiving.inboundDelivery.purchaseOrder.status === "PARTIALLY_RECEIVED" ? (
+        <Alert variant="default">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {messages.inbound.rcvGrnPartialNotice.replace(
+                "{poCode}",
+                receiving.inboundDelivery.purchaseOrder.code,
+              )}
+            </span>
+            <Link
+              href="/inbound/deliveries/new"
+              className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent print:hidden"
+            >
+              {messages.inbound.delRegisterNextDelivery}
+            </Link>
+          </div>
         </Alert>
       ) : null}
 
@@ -518,6 +600,11 @@ export function ReceivingDetailClient({
                   return;
                 }
                 setHighlightedProductId(matchedLine.product.id);
+                setVerifiedProductIds((prev) => {
+                  const next = new Set(prev);
+                  next.add(matchedLine.product.id);
+                  return next;
+                });
                 setScanNotice({
                   variant: "success",
                   text: messages.inbound.scanProductLineMatched.replace(
@@ -548,7 +635,16 @@ export function ReceivingDetailClient({
                 <Label>{messages.inbound.poFieldProduct}</Label>
                 <select
                   value={discProductId}
-                  onChange={(e) => setDiscProductId(e.target.value)}
+                  onChange={(e) => {
+                    const nextProductId = e.target.value;
+                    setDiscProductId(nextProductId);
+                    const nextLine = receiving.items.find(
+                      (i) => i.product.id === nextProductId,
+                    );
+                    if (nextLine) {
+                      setDiscType(inferDiscrepancyType(nextLine));
+                    }
+                  }}
                   className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm"
                 >
                   {receiving.items.map((item) => (
@@ -700,13 +796,14 @@ export function ReceivingDetailClient({
                 };
                 const savedTotal = item.goodBaseQty + item.quarantineBaseQty;
                 const diff = Number((savedTotal - item.expectedBaseQty).toFixed(6));
-                const approvedMax = approvedOveragesByProduct.get(
-                  item.product.id,
+                const latestExcess = latestDecisionByProductType.get(
+                  `${item.product.id}:EXCESS`,
                 );
                 const isOverageApproved =
                   diff > 0 &&
-                  approvedMax !== undefined &&
-                  savedTotal <= approvedMax;
+                  latestExcess?.status === "APPROVED" &&
+                  Math.abs(savedTotal - latestExcess.actualQty) <= 0.000001;
+                const isVerified = verifiedProductIds.has(item.product.id);
                 return (
                   <tr
                     key={item.id}
@@ -797,17 +894,47 @@ export function ReceivingDetailClient({
                     </td>
                     {isEditable ? (
                       <td className="px-4 py-3 text-right print:hidden">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={savingLineId === item.purchaseOrderItemId}
-                          onClick={() => void saveLine(item.purchaseOrderItemId)}
-                        >
-                          {savingLineId === item.purchaseOrderItemId
-                            ? messages.common.saving
-                            : messages.inbound.rcvSaveLine}
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {isVerified ? (
+                            <Badge variant="default" className="text-[10px]">
+                              {messages.inbound.rcvVerifiedBadge}
+                            </Badge>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setVerifiedProductIds((prev) => {
+                                  const next = new Set(prev);
+                                  next.add(item.product.id);
+                                  return next;
+                                })
+                              }
+                            >
+                              {messages.inbound.rcvVerifyManual}
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={
+                              !isVerified ||
+                              savingLineId === item.purchaseOrderItemId
+                            }
+                            title={
+                              !isVerified
+                                ? messages.inbound.rcvVerifyFirstHint
+                                : undefined
+                            }
+                            onClick={() => void saveLine(item.purchaseOrderItemId)}
+                          >
+                            {savingLineId === item.purchaseOrderItemId
+                              ? messages.common.saving
+                              : messages.inbound.rcvSaveLine}
+                          </Button>
+                        </div>
                       </td>
                     ) : null}
                   </tr>

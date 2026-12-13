@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
 import { decimalToNumber, roundQty } from "@/server/modules/inventory/inventory.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -14,9 +14,7 @@ export default async function NewDeliveryOrderPage({
 
   if (!hasPermission(session.actor, "do:manage")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk membuat Delivery Order.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk membuat Delivery Order." />
     );
   }
 

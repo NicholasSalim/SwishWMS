@@ -3,6 +3,11 @@ import { randomUUID } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
+import type { Locale } from "@/i18n/id";
+import {
+  localizeErrorPayload,
+  localizeResponseMessage,
+} from "@/i18n/server-en";
 import {
   AppError,
   forbiddenError,
@@ -48,6 +53,15 @@ export const getCurrentSession = cache(
     return validateSessionToken(rawToken);
   },
 );
+
+export async function getRequestLocale(): Promise<Locale> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore.get("swish_locale")?.value === "en" ? "en" : "id";
+  } catch {
+    return "id";
+  }
+}
 
 export async function requireSession(options?: {
   allowMustChangePassword?: boolean;
@@ -235,7 +249,9 @@ export async function handleApiRoute(
         error: err,
       });
     }
-    const response = NextResponse.json(body, { status });
+    const locale = await getRequestLocale();
+    const localizedBody = localizeErrorPayload(body, locale);
+    const response = NextResponse.json(localizedBody, { status });
     response.headers.set("X-Request-Id", requestId);
     if (
       status === 429 &&
@@ -284,6 +300,14 @@ export function parseSearchParams<T>(
     throw validationError(parsed.error.issues[0]?.message ?? fallback);
   }
   return parsed.data;
+}
+
+export async function localizedJson<T>(
+  body: T,
+  init?: ResponseInit,
+): Promise<NextResponse> {
+  const locale = await getRequestLocale();
+  return NextResponse.json(localizeResponseMessage(body, locale), init);
 }
 
 export function handleAuthGet(
@@ -350,6 +374,7 @@ export function handleIdempotentPost<T, O extends MutationRouteOptions>(
 ): Promise<NextResponse> {
   return handleApiRoute(async () => {
     const ctx = await resolveMutationContext(request, options);
+    const locale = await getRequestLocale();
     let requestPayload: unknown = null;
     if (options.schema) {
       requestPayload = ctx.body;
@@ -358,7 +383,13 @@ export function handleIdempotentPost<T, O extends MutationRouteOptions>(
     }
     return withIdempotency(
       { request, actorId: ctx.actor.userId, requestPayload },
-      () => handler(ctx),
+      async () => {
+        const res = await handler(ctx);
+        return {
+          status: res.status,
+          body: localizeResponseMessage(res.body, locale),
+        };
+      },
     );
   });
 }
@@ -370,6 +401,8 @@ export function handleAuthMutation<T, O extends MutationRouteOptions>(
 ): Promise<NextResponse> {
   return handleApiRoute(async () => {
     const ctx = await resolveMutationContext(request, options);
-    return NextResponse.json(await handler(ctx));
+    const locale = await getRequestLocale();
+    const result = await handler(ctx);
+    return NextResponse.json(localizeResponseMessage(result, locale));
   });
 }

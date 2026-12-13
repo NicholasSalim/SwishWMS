@@ -1,4 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { Alert } from "@/components/ui/alert";
 import { parseRouteId } from "@/server/http/route";
 import { getPurchaseOrderById } from "@/server/modules/inbound/po.service";
@@ -14,9 +15,7 @@ export default async function PurchaseOrderDetailPage({
 
   if (!hasPermission(session.actor, "po:read")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk melihat Purchase Order ini.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk melihat Purchase Order ini." />
     );
   }
 

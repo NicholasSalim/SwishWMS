@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
 import { hasPermission } from "@/server/security/rbac";
 import { NewTransferClient } from "./new-transfer-client";
@@ -9,9 +9,7 @@ export default async function NewTransferPage() {
 
   if (!hasPermission(session.actor, "transfer:execute")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk membuat transfer stok.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk membuat transfer stok." />
     );
   }
 

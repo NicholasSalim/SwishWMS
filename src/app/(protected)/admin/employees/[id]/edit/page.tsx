@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { hasPermission } from "@/server/security/rbac";
 import { EditEmployeeClient } from "./edit-employee-client";
 
@@ -12,9 +12,7 @@ export default async function EditEmployeePage({
 
   if (!hasPermission(session.actor, "employee:update")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk mengubah data karyawan.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk mengubah data karyawan." />
     );
   }
 

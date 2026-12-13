@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { hasPermission } from "@/server/security/rbac";
 import { NewEmployeeClient } from "./new-employee-client";
 
@@ -8,9 +8,7 @@ export default async function NewEmployeePage() {
 
   if (!hasPermission(session.actor, "employee:create")) {
     return (
-      <Alert variant="error">
-        Anda tidak memiliki izin untuk membuat akun karyawan.
-      </Alert>
+      <ServerAlert message="Anda tidak memiliki izin untuk membuat akun karyawan." />
     );
   }
 

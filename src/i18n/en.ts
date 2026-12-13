@@ -674,6 +674,14 @@ export const enMessages = {
     scanDuplicateIgnored: "Duplicate scan ignored.",
     scanProductLineNotFound: "Product {sku} is not on this Purchase Order.",
     scanProductLineMatched: "Product {sku} matched — enter and save the physical quantity.",
+    rcvVerifiedBadge: "Verified",
+    rcvVerifyManual: "Verify Manually",
+    rcvVerifyFirstHint:
+      "Scan the product barcode or click Verify Manually before saving quantities.",
+    delPoPartialBadge: "PO Partially Received",
+    delRegisterNextDelivery: "Register Next Delivery",
+    rcvGrnPartialNotice:
+      "PO {poCode} is still Partially Received — register a new delivery when the remaining goods arrive.",
   },
   outbound: {
     tabSalesOrders: "Sales Orders",

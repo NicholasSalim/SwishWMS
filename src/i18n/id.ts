@@ -676,6 +676,14 @@ export const idMessages = {
     scanDuplicateIgnored: "Pemindaian ganda diabaikan.",
     scanProductLineNotFound: "Produk {sku} tidak ada dalam daftar Purchase Order ini.",
     scanProductLineMatched: "Produk {sku} ditemukan — silakan periksa dan simpan jumlah fisik.",
+    rcvVerifiedBadge: "Terverifikasi",
+    rcvVerifyManual: "Verifikasi Manual",
+    rcvVerifyFirstHint:
+      "Pindai barcode atau klik Verifikasi Manual sebelum menyimpan jumlah.",
+    delPoPartialBadge: "PO Diterima Sebagian",
+    delRegisterNextDelivery: "Daftarkan Pengiriman Berikutnya",
+    rcvGrnPartialNotice:
+      "PO {poCode} masih berstatus Diterima Sebagian — daftarkan kedatangan baru saat sisa barang tiba.",
   },
   outbound: {
     tabSalesOrders: "Sales Order",

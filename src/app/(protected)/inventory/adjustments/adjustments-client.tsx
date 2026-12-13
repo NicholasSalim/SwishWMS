@@ -60,7 +60,6 @@ export function AdjustmentsClient({
       },
       fallbackError: messages.inventoryControl.adjLoadError,
       networkError: messages.common.networkError,
-      autoRefresh: false,
     });
 
   return (

@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
 import {
   assertSameOrigin,
   clearSessionCookie,
   extractRequestMeta,
   getCurrentSession,
   handleApiRoute,
+  localizedJson,
 } from "@/server/http/route";
 import { logoutSession } from "@/server/modules/auth/auth.service";
 
@@ -18,6 +18,6 @@ export async function POST(request: Request) {
     }
 
     await clearSessionCookie();
-    return NextResponse.json({ message: "Berhasil keluar." }, { status: 200 });
+    return localizedJson({ message: "Berhasil keluar." }, { status: 200 });
   });
 }

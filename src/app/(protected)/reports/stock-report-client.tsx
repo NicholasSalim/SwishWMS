@@ -197,7 +197,7 @@ export function StockReportClient({
           <option value="">{messages.reports.filters.allStatuses}</option>
           {STATUS_OPTIONS.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {messages.inventory.statusLabels[s]}
             </option>
           ))}
         </select>
@@ -355,7 +355,9 @@ export function StockReportClient({
                                 : "secondary"
                           }
                         >
-                          {row.status}
+                          {messages.inventory.statusLabels[
+                            row.status as keyof typeof messages.inventory.statusLabels
+                          ] ?? row.status}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">
