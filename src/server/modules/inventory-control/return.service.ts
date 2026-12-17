@@ -18,6 +18,8 @@ import { writeAuditLog } from "@/server/security/audit";
 import {
   assertAnyPermission,
   assertAuthorized,
+  assertSeparationOfDuties,
+  hasPermission,
   hasWarehouseAccess,
   resolveAllowedWarehouseIds,
   type AuthenticatedActor,
@@ -141,7 +143,11 @@ async function assertUnlinkedCustomerReturnCap(
 }
 
 function assertCanReadReturns(actor: AuthenticatedActor) {
-  assertAnyPermission(actor, ["inventory:read", "return:manage"], "Anda tidak memiliki izin untuk melihat retur barang.");
+  assertAnyPermission(
+    actor,
+    ["inventory:read", "return:receive", "return:manage", "return:approve"],
+    "Anda tidak memiliki izin untuk melihat retur barang.",
+  );
 }
 
 async function lockReturnRow(tx: Prisma.TransactionClient, id: string) {
@@ -295,6 +301,8 @@ export async function getReturnById(
     customer: row.customer,
     supplier: row.supplier,
     receivingLocation: row.receivingLocation,
+    createdById: row.createdById,
+    inspectedById: row.inspectedById,
     createdBy: row.createdBy,
     inspectedBy: row.inspectedBy,
     inspectedAt: row.inspectedAt,
@@ -323,10 +331,21 @@ export async function createReturn(
   db: PrismaClient = defaultPrisma,
 ) {
   const input = createReturnSchema.parse(rawInput);
-  assertAuthorized(actor, {
-    permission: "return:manage",
-    warehouseId: input.warehouseId,
-  });
+  if (input.type === "SUPPLIER_RETURN") {
+    assertAuthorized(actor, {
+      permission: "return:manage",
+      warehouseId: input.warehouseId,
+    });
+  } else {
+    assertAnyPermission(
+      actor,
+      ["return:receive", "return:manage"],
+      "Anda tidak memiliki izin untuk mencatat penerimaan retur pelanggan.",
+    );
+    if (!hasWarehouseAccess(actor, input.warehouseId)) {
+      throw forbiddenError("Anda tidak memiliki akses ke gudang yang dipilih.");
+    }
+  }
 
   const [warehouse, receivingLocation] = await Promise.all([
     db.warehouse.findUnique({
@@ -570,10 +589,12 @@ export async function createReturn(
     }
   } else {
     // SUPPLIER_RETURN: verify product exists in warehouse on-hand stock
+    // (exclude STAGED / IN_TRANSIT stock belonging to outbound fulfillment or transit)
     const whBalances = await db.inventoryBalance.findMany({
       where: {
         warehouseId: warehouse.id,
         productId: { in: productIds },
+        status: { in: ["AVAILABLE", "QUARANTINE", "DAMAGED"] },
         qtyOnHand: { gt: 0 },
       },
       select: { productId: true, qtyOnHand: true, qtyReserved: true },
@@ -898,7 +919,11 @@ export async function completeReturn(
   meta: RequestMeta,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "return:manage" });
+  assertAnyPermission(
+    actor,
+    ["return:manage", "return:approve"],
+    "Anda tidak memiliki izin untuk menyelesaikan retur barang.",
+  );
 
   return db.$transaction(async (tx) => {
     await lockReturnRow(tx, id);
@@ -926,6 +951,34 @@ export async function completeReturn(
       );
     }
 
+    const requiresManagerApproval =
+      ret.type === "SUPPLIER_RETURN" ||
+      ret.items.some(
+        (i) => i.disposition === "DISPOSAL" || i.disposition === "SUPPLIER_RETURN",
+      );
+    if (requiresManagerApproval) {
+      if (!hasPermission(actor, "return:approve")) {
+        throw forbiddenError(
+          "Penyelesaian retur ke pemasok atau pemusnahan (DISPOSAL) memerlukan persetujuan Warehouse Manager.",
+        );
+      }
+      assertSeparationOfDuties(actor.userId, ret.createdById, "retur barang");
+      if (ret.inspectedById) {
+        assertSeparationOfDuties(
+          actor.userId,
+          ret.inspectedById,
+          "retur barang",
+        );
+      }
+    } else if (
+      !hasPermission(actor, "return:manage") &&
+      !hasPermission(actor, "return:approve")
+    ) {
+      throw forbiddenError(
+        "Anda tidak memiliki izin untuk menyelesaikan retur barang.",
+      );
+    }
+
     for (const item of ret.items) {
       if (ret.type === "SUPPLIER_RETURN") {
         // Outbound return to supplier: deduct unreserved stock from warehouse balances
@@ -940,6 +993,7 @@ export async function completeReturn(
           where: {
             warehouseId: ret.warehouseId,
             productId: item.productId,
+            status: { in: ["AVAILABLE", "QUARANTINE", "DAMAGED"] },
             ...(item.targetLocationId
               ? { locationId: item.targetLocationId }
               : {}),

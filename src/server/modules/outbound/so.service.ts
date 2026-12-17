@@ -486,6 +486,7 @@ export async function getSalesOrderById(
     expectedDate: so.expectedDate,
     customerPoRef: so.customerPoRef,
     notes: so.notes,
+    updatedById: so.updatedById,
     warehouse: so.warehouse,
     customer: so.customer,
     createdBy: so.createdBy,

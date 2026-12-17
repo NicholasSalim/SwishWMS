@@ -225,6 +225,7 @@ describe("warehouse.service", () => {
         findFirst: vi.fn().mockResolvedValue({
           id: "loc-aisle",
           isActive: false,
+          warehouse: { id: "wh-1", isActive: true },
           parent: { id: "loc-zone", isActive: false },
           _count: { children: 0 },
         }),
@@ -233,6 +234,53 @@ describe("warehouse.service", () => {
 
     await expect(
       setLocationActive(adminActor, "wh-1", "loc-aisle", { isActive: true }, meta, db as never),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("prevents reactivating a location inside an inactive warehouse", async () => {
+    const db = {
+      location: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: "loc-zone",
+          isActive: false,
+          warehouse: { id: "wh-1", isActive: false },
+          parent: null,
+          _count: { children: 0 },
+        }),
+      },
+    };
+
+    await expect(
+      setLocationActive(adminActor, "wh-1", "loc-zone", { isActive: true }, meta, db as never),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("prevents deactivating a location that still holds active stock", async () => {
+    const db = {
+      location: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: "loc-bin",
+          isActive: true,
+          warehouse: { id: "wh-1", isActive: true },
+          parent: null,
+          _count: { children: 0 },
+        }),
+      },
+      inventoryBalance: {
+        findFirst: vi.fn().mockResolvedValue({ id: "bal-1" }),
+      },
+      putawayTask: { findFirst: vi.fn().mockResolvedValue(null) },
+      pickingTask: { findFirst: vi.fn().mockResolvedValue(null) },
+      internalTransferItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      stockCountItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      receiving: { findFirst: vi.fn().mockResolvedValue(null) },
+      deliveryOrder: { findFirst: vi.fn().mockResolvedValue(null) },
+      returnOrder: { findFirst: vi.fn().mockResolvedValue(null) },
+      inventoryAdjustmentItem: { findFirst: vi.fn().mockResolvedValue(null) },
+    };
+
+    await expect(
+      setLocationActive(adminActor, "wh-1", "loc-bin", { isActive: false }, meta, db as never),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 

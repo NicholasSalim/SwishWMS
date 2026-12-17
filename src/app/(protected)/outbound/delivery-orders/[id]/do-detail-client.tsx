@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Box, Printer, Truck, XCircle } from "lucide-react";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { canAccessOutboundTab } from "@/lib/navigation-access";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,6 +92,11 @@ export function DoDetailClient({
 }: DoDetailProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
+  const canReadSo = canAccessOutboundTab(permissions, "so");
+  const canReadShipments = canAccessOutboundTab(permissions, "shipments");
+  const canReadPicking = canAccessOutboundTab(permissions, "picking");
+  const canPrint = permissions.has("document:print");
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
@@ -144,12 +151,18 @@ export function DoDetailClient({
           </div>
           <p className="text-sm text-muted-foreground">
             SO:{" "}
-            <Link
-              href={`/outbound/sales-orders/${d.salesOrder.id}`}
-              className="font-mono text-foreground hover:underline"
-            >
-              {d.salesOrder.code}
-            </Link>{" "}
+            {canReadSo ? (
+              <Link
+                href={`/outbound/sales-orders/${d.salesOrder.id}`}
+                className="font-mono text-foreground hover:underline"
+              >
+                {d.salesOrder.code}
+              </Link>
+            ) : (
+              <span className="font-mono text-foreground">
+                {d.salesOrder.code}
+              </span>
+            )}{" "}
             · {d.salesOrder.customer.name} · Staging:{" "}
             <span className="font-mono">{d.stagingLocation.code}</span>
           </p>
@@ -177,7 +190,7 @@ export function DoDetailClient({
             </Link>
           ) : null}
 
-          {d.shipment ? (
+          {d.shipment && canReadShipments ? (
             <Link
               href={`/outbound/shipments/${d.shipment.id}`}
               className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-3.5 text-sm font-medium hover:bg-accent"
@@ -291,12 +304,18 @@ export function DoDetailClient({
               {d.pickingTasks.map((t) => (
                 <tr key={t.id}>
                   <td className="px-4 py-3">
-                    <Link
-                      href={`/outbound/picking/${t.id}`}
-                      className="font-mono text-xs font-semibold hover:underline"
-                    >
-                      {t.code}
-                    </Link>
+                    {canReadPicking ? (
+                      <Link
+                        href={`/outbound/picking/${t.id}`}
+                        className="font-mono text-xs font-semibold hover:underline"
+                      >
+                        {t.code}
+                      </Link>
+                    ) : (
+                      <span className="font-mono text-xs font-semibold">
+                        {t.code}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-xs">
                     <span className="font-mono font-medium">
@@ -331,7 +350,7 @@ export function DoDetailClient({
           <CardTitle className="text-base">
             {messages.outbound.doPackingTitle}
           </CardTitle>
-          {d.packages.length > 0 ? (
+          {d.packages.length > 0 && canPrint ? (
             <Button
               type="button"
               variant="outline"

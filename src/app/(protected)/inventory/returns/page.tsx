@@ -1,16 +1,13 @@
-import { requirePageSession, getAssignedWarehouses } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
+import { canAccessInventoryTab } from "@/lib/navigation-access";
+import { requirePageSession, getAssignedWarehouses } from "@/server/http/page";
 import { hasPermission } from "@/server/security/rbac";
 import { ReturnsClient } from "./returns-client";
 
 export default async function ReturnsPage() {
   const session = await requirePageSession();
 
-  const canRead =
-    hasPermission(session.actor, "inventory:read") ||
-    hasPermission(session.actor, "return:manage");
-
-  if (!canRead) {
+  if (!canAccessInventoryTab(session.actor.permissions, "returns")) {
     return (
       <ServerAlert message="Anda tidak memiliki izin untuk mengakses retur barang." />
     );
@@ -21,7 +18,10 @@ export default async function ReturnsPage() {
   return (
     <ReturnsClient
       warehouses={warehouses}
-      canManage={hasPermission(session.actor, "return:manage")}
+      canManage={
+        hasPermission(session.actor, "return:manage") ||
+        hasPermission(session.actor, "return:receive")
+      }
     />
   );
 }

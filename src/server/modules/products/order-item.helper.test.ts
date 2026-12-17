@@ -125,4 +125,33 @@ describe("resolveOrderItemsWithBaseQty", () => {
       ),
     ).rejects.toThrow("Satuan PALLET tidak terdaftar");
   });
+
+  it("rejects sub-micro quantities that round to zero and huge quantities that exceed DECIMAL(18,6) bounds", async () => {
+    const { db } = makeMockDb([
+      {
+        id: "p1",
+        sku: "SKU-KG",
+        name: "Bulk Sugar",
+        baseUom: "KG",
+        isActive: true,
+        uomConversions: [{ uomCode: "TON", conversionFactor: 1000 }],
+      },
+    ]);
+
+    await expect(
+      resolveOrderItemsWithBaseQty(
+        [{ productId: "p1", uomCode: "KG", orderedQty: 0.0000001 }],
+        db,
+        "Purchase Order",
+      ),
+    ).rejects.toThrow("Jumlah pesanan harus lebih besar dari nol.");
+
+    await expect(
+      resolveOrderItemsWithBaseQty(
+        [{ productId: "p1", uomCode: "TON", orderedQty: 2_000_000 }],
+        db,
+        "Purchase Order",
+      ),
+    ).rejects.toThrow("Jumlah pesanan (satuan dasar) terlalu besar.");
+  });
 });

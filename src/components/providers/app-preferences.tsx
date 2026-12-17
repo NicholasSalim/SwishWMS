@@ -17,7 +17,27 @@ const LOCALE_STORAGE_KEY = "swish_wms_locale";
 export const LOCALE_COOKIE_NAME = "swish_locale";
 
 function persistLocaleCookie(locale: Locale) {
-  document.cookie = `${LOCALE_COOKIE_NAME}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  const secure =
+    typeof window !== "undefined" && window.location.protocol === "https:"
+      ? "; Secure"
+      : "";
+  document.cookie = `${LOCALE_COOKIE_NAME}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+}
+
+function safeGetStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors in privacy/restricted browser contexts
+  }
 }
 
 interface AppPreferencesContextValue {
@@ -43,12 +63,12 @@ export function AppPreferencesProvider({
   const [enDict, setEnDict] = useState<AppMessages | null>(null);
 
   useEffect(() => {
-    const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const savedTheme = safeGetStorage(THEME_STORAGE_KEY);
     const initialTheme: ThemeMode = savedTheme === "light" ? "light" : "dark";
     document.documentElement.classList.toggle("dark", initialTheme === "dark");
     setThemeState(initialTheme);
 
-    const savedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    const savedLocale = safeGetStorage(LOCALE_STORAGE_KEY);
     const initialLocale: Locale = savedLocale === "en" ? "en" : "id";
     document.documentElement.lang = initialLocale;
     persistLocaleCookie(initialLocale);
@@ -72,7 +92,7 @@ export function AppPreferencesProvider({
 
   const setTheme = useCallback((next: ThemeMode) => {
     document.documentElement.classList.toggle("dark", next === "dark");
-    window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    safeSetStorage(THEME_STORAGE_KEY, next);
     setThemeState(next);
   }, []);
 
@@ -80,14 +100,14 @@ export function AppPreferencesProvider({
     setThemeState((prev) => {
       const next: ThemeMode = prev === "dark" ? "light" : "dark";
       document.documentElement.classList.toggle("dark", next === "dark");
-      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      safeSetStorage(THEME_STORAGE_KEY, next);
       return next;
     });
   }, []);
 
   const setLocale = useCallback((next: Locale) => {
     document.documentElement.lang = next;
-    window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    safeSetStorage(LOCALE_STORAGE_KEY, next);
     persistLocaleCookie(next);
     setLocaleState(next);
   }, []);

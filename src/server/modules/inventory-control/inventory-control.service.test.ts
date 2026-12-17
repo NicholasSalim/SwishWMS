@@ -538,8 +538,27 @@ describe("Phase 5 inventory control services", () => {
       auditLog: { create: vi.fn(async () => ({})) },
     };
 
+    const managerActor = makeActor({
+      userId: "mgr-ret-1",
+      permissions: new Set(["return:approve"]),
+    });
+
+    await expect(
+      completeReturn(
+        makeActor(),
+        "ret-1",
+        META,
+        {
+          $transaction: vi.fn(
+            async (fn: (tx: typeof completeTx) => Promise<unknown>) =>
+              fn(completeTx),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+
     const completed = await completeReturn(
-      makeActor(),
+      managerActor,
       "ret-1",
       META,
       {
@@ -668,8 +687,13 @@ describe("Phase 5 inventory control services", () => {
       auditLog: { create: vi.fn(async () => ({})) },
     };
 
+    const managerActor = makeActor({
+      userId: "mgr-ret-2",
+      permissions: new Set(["return:approve"]),
+    });
+
     const completed = await completeReturn(
-      makeActor(),
+      managerActor,
       "ret-sup-1",
       META,
       {

@@ -1,6 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
-import { Alert } from "@/components/ui/alert";
 import { parseRouteId } from "@/server/http/route";
 import { getSalesOrderById } from "@/server/modules/outbound/so.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -25,9 +24,11 @@ export default async function SalesOrderDetailPage({
     so = await getSalesOrderById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Sales Order tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error ? err.message : "Sales Order tidak ditemukan."
+        }
+      />
     );
   }
 
@@ -46,6 +47,11 @@ export default async function SalesOrderDetailPage({
         })),
       }}
       canApprove={hasPermission(session.actor, "so:approve")}
+      canApproveOrder={
+        hasPermission(session.actor, "so:approve") &&
+        so.createdBy.id !== session.actor.userId &&
+        so.updatedById !== session.actor.userId
+      }
       canManage={hasPermission(session.actor, "so:manage")}
       canManageDo={hasPermission(session.actor, "do:manage")}
       canReserve={

@@ -21,6 +21,9 @@ export function useReportQuery<TPayload>({
   const [error, setError] = useState<string | null>(null);
 
   const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const authStoppedRef = useRef(false);
+  const rateLimitUntilRef = useRef(0);
   const fallbackRef = useRef(fallbackError);
   fallbackRef.current = fallbackError;
   const networkRef = useRef(networkError);
@@ -34,7 +37,11 @@ export function useReportQuery<TPayload>({
   const queryKey = qs.toString();
 
   const load = useCallback(
-    async (signal?: AbortSignal, silent = false) => {
+    async (silent = false) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       const seq = ++requestSeqRef.current;
       if (!silent) {
         setLoading(true);
@@ -43,9 +50,40 @@ export function useReportQuery<TPayload>({
 
       try {
         const url = queryKey ? `${endpoint}?${queryKey}` : endpoint;
-        const res = await fetch(url, { cache: "no-store", signal });
-        const json = await res.json();
-        if (signal?.aborted || seq !== requestSeqRef.current) return;
+        const res = await fetch(url, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const json = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string };
+          message?: string;
+        };
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+        if (res.status === 401) {
+          authStoppedRef.current = true;
+          setData(null);
+          if (typeof window !== "undefined") {
+            window.location.assign("/login");
+          }
+          return;
+        }
+        if (res.status === 403) {
+          setData(null);
+          setError(json.error?.message ?? json.message ?? fallbackRef.current);
+          return;
+        }
+        if (res.status === 429) {
+          const retryAfterSec = Number(res.headers.get("Retry-After"));
+          const backoffMs =
+            Number.isFinite(retryAfterSec) && retryAfterSec > 0
+              ? Math.min(Math.max(retryAfterSec * 1000, 15_000), 120_000)
+              : 30_000;
+          rateLimitUntilRef.current = Date.now() + backoffMs;
+          if (!silent) {
+            setError(json.error?.message ?? json.message ?? fallbackRef.current);
+          }
+          return;
+        }
         if (!res.ok) {
           if (!silent) {
             setError(json.error?.message ?? json.message ?? fallbackRef.current);
@@ -58,7 +96,7 @@ export function useReportQuery<TPayload>({
         if (seq !== requestSeqRef.current) return;
         if (!silent) setError(networkRef.current);
       } finally {
-        if (!silent && !signal?.aborted && seq === requestSeqRef.current) {
+        if (!controller.signal.aborted && seq === requestSeqRef.current) {
           setLoading(false);
         }
       }
@@ -67,14 +105,21 @@ export function useReportQuery<TPayload>({
   );
 
   useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal, false);
-    return () => controller.abort();
+    void load(false);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [load]);
 
-  useAutoRefresh(() => {
-    if (autoRefresh) return load(undefined, true);
-  });
+  useAutoRefresh(
+    () => {
+      if (authStoppedRef.current || Date.now() < rateLimitUntilRef.current) {
+        return;
+      }
+      return load(true);
+    },
+    { enabled: autoRefresh, minFocusGapMs: 20_000 },
+  );
 
   return { data, loading, error };
 }

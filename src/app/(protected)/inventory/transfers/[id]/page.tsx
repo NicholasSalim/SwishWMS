@@ -1,5 +1,5 @@
+import { ServerAlert } from "@/components/ui/server-alert";
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
 import { parseRouteId } from "@/server/http/route";
 import { getTransferById } from "@/server/modules/inventory-control/transfer.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -18,11 +18,22 @@ export default async function TransferDetailPage({
     transfer = await getTransferById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Transfer stok tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error ? err.message : "Transfer stok tidak ditemukan."
+        }
+      />
     );
   }
+
+  const hasStatusChange = transfer.items.some(
+    (i) => i.fromStatus !== i.toStatus,
+  );
+  const canExecute = hasPermission(session.actor, "transfer:execute");
+  const canApproveStatusChange =
+    hasPermission(session.actor, "discrepancy:approve") ||
+    hasPermission(session.actor, "inventory.adjustment:approve");
+  const canConfirm = hasStatusChange ? canApproveStatusChange : canExecute;
 
   return (
     <TransferDetailClient
@@ -34,7 +45,9 @@ export default async function TransferDetailPage({
         fromWarehouse: transfer.fromWarehouse,
         items: transfer.items,
       }}
-      canExecute={hasPermission(session.actor, "transfer:execute")}
+      canConfirm={canConfirm}
+      canCancel={canExecute}
+      requiresManagerApproval={hasStatusChange && !canConfirm && canExecute}
     />
   );
 }

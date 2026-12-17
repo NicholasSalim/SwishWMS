@@ -507,13 +507,24 @@ export async function requestStockRecount(
     await lockStockCountRow(tx, id);
     const count = await tx.stockCount.findUnique({
       where: { id },
-      select: { id: true, code: true, warehouseId: true, status: true },
+      select: {
+        id: true,
+        code: true,
+        warehouseId: true,
+        status: true,
+        isBlind: true,
+      },
     });
     if (!count) {
       throw notFoundError("Sesi stock opname tidak ditemukan.");
     }
     if (!hasWarehouseAccess(actor, count.warehouseId)) {
       throw forbiddenError("Anda tidak memiliki akses ke gudang stock opname ini.");
+    }
+    if (count.isBlind && !hasPermission(actor, "stock_count:approve")) {
+      throw forbiddenError(
+        "Hanya penyetuju stock opname yang dapat meminta hitung ulang pada sesi blind count.",
+      );
     }
     if (count.status !== "PENDING_REVIEW") {
       throw validationError(

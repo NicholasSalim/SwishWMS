@@ -513,7 +513,7 @@ export async function updateProduct(
     throw notFoundError("Produk tidak ditemukan.");
   }
 
-  if (input.categoryId) {
+  if (input.categoryId && input.categoryId !== existing.categoryId) {
     const category = await db.productCategory.findUnique({
       where: { id: input.categoryId },
       select: { id: true, isActive: true },
@@ -586,6 +586,116 @@ export async function setProductActive(
         ? "Produk sudah aktif."
         : "Produk sudah nonaktif.",
     };
+  }
+
+  if (!input.isActive) {
+    const [
+      activeStock,
+      activeReservation,
+      openPoItem,
+      openSoItem,
+      openPutaway,
+      openPicking,
+      openTransferItem,
+      openStockCountItem,
+      openReturnItem,
+      openAdjustmentItem,
+    ] = await Promise.all([
+      db.inventoryBalance.findFirst({
+        where: {
+          productId,
+          OR: [{ qtyOnHand: { gt: 0 } }, { qtyReserved: { gt: 0 } }],
+        },
+        select: { id: true },
+      }),
+      db.inventoryReservation.findFirst({
+        where: { productId, status: "ACTIVE" },
+        select: { id: true },
+      }),
+      db.purchaseOrderItem.findFirst({
+        where: {
+          productId,
+          purchaseOrder: {
+            status: { in: ["DRAFT", "APPROVED", "PARTIALLY_RECEIVED"] },
+          },
+        },
+        select: { id: true },
+      }),
+      db.salesOrderItem.findFirst({
+        where: {
+          productId,
+          salesOrder: {
+            status: { in: ["DRAFT", "APPROVED", "PARTIALLY_FULFILLED"] },
+          },
+        },
+        select: { id: true },
+      }),
+      db.putawayTask.findFirst({
+        where: { productId, status: { in: ["PENDING", "IN_PROGRESS"] } },
+        select: { id: true },
+      }),
+      db.pickingTask.findFirst({
+        where: { productId, status: { in: ["PENDING", "IN_PROGRESS"] } },
+        select: { id: true },
+      }),
+      db.internalTransferItem.findFirst({
+        where: {
+          productId,
+          transfer: { status: { in: ["DRAFT", "IN_TRANSIT"] } },
+        },
+        select: { id: true },
+      }),
+      db.stockCountItem.findFirst({
+        where: {
+          productId,
+          stockCount: {
+            status: { in: ["DRAFT", "IN_PROGRESS", "PENDING_REVIEW"] },
+          },
+        },
+        select: { id: true },
+      }),
+      db.returnOrderItem.findFirst({
+        where: {
+          productId,
+          returnOrder: { status: { in: ["REGISTERED", "INSPECTED"] } },
+        },
+        select: { id: true },
+      }),
+      db.inventoryAdjustmentItem.findFirst({
+        where: {
+          productId,
+          adjustment: {
+            status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED"] },
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (activeStock) {
+      throw validationError(
+        "Produk tidak dapat dinonaktifkan karena masih memiliki saldo stok aktif.",
+      );
+    }
+    if (activeReservation) {
+      throw validationError(
+        "Produk tidak dapat dinonaktifkan karena masih memiliki reservasi stok aktif.",
+      );
+    }
+    if (
+      openPoItem ||
+      openSoItem ||
+      openPutaway ||
+      openPicking ||
+      openTransferItem ||
+      openStockCountItem ||
+      openReturnItem ||
+      openAdjustmentItem
+    ) {
+      throw validationError(
+        "Produk tidak dapat dinonaktifkan karena masih digunakan oleh pesanan atau tugas operasional yang aktif.",
+      );
+    }
   }
 
   await db.$transaction(async (tx) => {

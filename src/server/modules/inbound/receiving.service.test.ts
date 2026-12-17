@@ -8,6 +8,7 @@ import {
   createReceiving,
   recordReceivingItem,
   resolveDiscrepancy,
+  reverseGrn,
 } from "./receiving.service";
 
 const META = { ipAddress: "127.0.0.1", userAgent: "vitest" };
@@ -901,5 +902,151 @@ describe("receiving.service (receiving, discrepancies & GRN confirmation)", () =
         } as unknown as PrismaClient,
       ),
     ).rejects.toThrow(/tidak sesuai dengan jumlah selisih SHORTAGE yang disetujui manajer/i);
+  });
+
+  it("reverses a confirmed GRN when stock is untouched and blocks when putaway started or actor lacks grn:reverse", async () => {
+    const manager = makeActor({
+      userId: "user-mgr",
+      roles: ["WAREHOUSE_MANAGER"],
+      permissions: new Set(["grn:reverse"]),
+    });
+
+    // Receiving staff lacks grn:reverse -> 403
+    await expect(
+      reverseGrn(makeActor(), "rcv-1", { reason: "Salah jumlah terima" }, META),
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    const baseReceiving = {
+      id: "rcv-1",
+      code: "RCV-WH01-202612-0001",
+      warehouseId: "wh-1",
+      inboundDeliveryId: "del-1",
+      receivingLocationId: "loc-rcv",
+      quarantineLocationId: "loc-qrt",
+      status: "CONFIRMED",
+      grn: { id: "grn-1", code: "GRN-WH01-202612-0001" },
+      items: [
+        {
+          id: "ri-1",
+          purchaseOrderItemId: "poi-1",
+          productId: "prod-1",
+          goodBaseQty: 8,
+          quarantineBaseQty: 2,
+        },
+      ],
+      inboundDelivery: {
+        id: "del-1",
+        status: "COMPLETED",
+        purchaseOrder: {
+          id: "po-1",
+          status: "RECEIVED",
+          items: [
+            { id: "poi-1", orderedBaseQty: 10, receivedBaseQty: 10 },
+          ],
+        },
+      },
+    };
+
+    // Started putaway task -> 400
+    const blockedTx = {
+      receiving: { findUnique: vi.fn(async () => baseReceiving) },
+      putawayTask: { findFirst: vi.fn(async () => ({ id: "put-1" })) },
+    };
+    await expect(
+      reverseGrn(
+        manager,
+        "rcv-1",
+        { reason: "Salah jumlah terima" },
+        META,
+        {
+          $transaction: vi.fn(
+            async (fn: (tx: typeof blockedTx) => Promise<unknown>) =>
+              fn(blockedTx),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    // Happy path: posts REVERSAL movements, cancels pending putaway, reverts PO & delivery
+    const movements: Array<{ movementType: string; status: string; qtyDelta: number }> = [];
+    const poUpdate = vi.fn(async () => ({}));
+    const deliveryUpdate = vi.fn(async () => ({}));
+    const putawayCancel = vi.fn(async () => ({ count: 1 }));
+    const happyTx = {
+      receiving: {
+        findUnique: vi.fn(async () => baseReceiving),
+        update: vi.fn(async () => ({
+          id: "rcv-1",
+          code: "RCV-WH01-202612-0001",
+          status: "CANCELLED",
+        })),
+      },
+      putawayTask: {
+        findFirst: vi.fn(async () => null),
+        updateMany: putawayCancel,
+      },
+      location: {
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          warehouseId: "wh-1",
+        })),
+      },
+      inventoryBalance: {
+        upsert: vi.fn(async () => ({ id: "bal-1" })),
+        findUnique: vi.fn(async () => ({
+          id: "bal-1",
+          qtyOnHand: 10,
+          qtyReserved: 0,
+        })),
+        update: vi.fn(async () => ({ id: "bal-1", qtyOnHand: 0, qtyReserved: 0 })),
+      },
+      inventoryMovement: {
+        findUnique: vi.fn(async () => null),
+        create: vi.fn(
+          async ({
+            data,
+          }: {
+            data: { movementType: string; status: string; qtyDelta: number };
+          }) => {
+            movements.push({
+              movementType: data.movementType,
+              status: data.status,
+              qtyDelta: data.qtyDelta,
+            });
+            return { id: "mv-rev", ...data };
+          },
+        ),
+      },
+      purchaseOrderItem: { update: vi.fn(async () => ({})) },
+      purchaseOrder: { update: poUpdate },
+      inboundDelivery: { update: deliveryUpdate },
+      auditLog: { create: vi.fn(async () => ({})) },
+    };
+
+    const res = await reverseGrn(
+      manager,
+      "rcv-1",
+      { reason: "Salah jumlah terima" },
+      META,
+      {
+        $transaction: vi.fn(
+          async (fn: (tx: typeof happyTx) => Promise<unknown>) => fn(happyTx),
+        ),
+      } as unknown as PrismaClient,
+    );
+
+    expect(res.status).toBe("CANCELLED");
+    expect(res.poStatus).toBe("APPROVED");
+    expect(movements).toEqual([
+      { movementType: "REVERSAL", status: "AVAILABLE", qtyDelta: -8 },
+      { movementType: "REVERSAL", status: "QUARANTINE", qtyDelta: -2 },
+    ]);
+    expect(putawayCancel).toHaveBeenCalledTimes(1);
+    expect(poUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: "APPROVED" } }),
+    );
+    expect(deliveryUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: "ARRIVED" } }),
+    );
   });
 });

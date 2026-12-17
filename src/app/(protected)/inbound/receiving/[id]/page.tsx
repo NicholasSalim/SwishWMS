@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { parseRouteId } from "@/server/http/route";
 import { getReceivingById } from "@/server/modules/inbound/receiving.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -18,11 +18,13 @@ export default async function ReceivingDetailPage({
     receiving = await getReceivingById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error
-          ? err.message
-          : "Sesi penerimaan barang tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error
+            ? err.message
+            : "Sesi penerimaan barang tidak ditemukan."
+        }
+      />
     );
   }
 
@@ -45,8 +47,11 @@ export default async function ReceivingDetailPage({
         })),
       }}
       canExecute={hasPermission(session.actor, "receiving:execute")}
+      canScan={hasPermission(session.actor, "barcode:scan")}
       canConfirmGrn={hasPermission(session.actor, "grn:confirm")}
+      canReverseGrn={hasPermission(session.actor, "grn:reverse")}
       canCreateDiscrepancy={hasPermission(session.actor, "discrepancy:create")}
+      canManageDelivery={hasPermission(session.actor, "inbound_delivery:manage")}
     />
   );
 }

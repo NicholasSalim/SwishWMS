@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Send, XCircle } from "lucide-react";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { canAccessInventoryTab } from "@/lib/navigation-access";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,6 +57,8 @@ export function AdjustmentDetailClient({
 }: AdjustmentDetailProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
+  const canReadStockCounts = canAccessInventoryTab(permissions, "stock-counts");
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
@@ -261,12 +265,18 @@ export function AdjustmentDetailClient({
           {adj.stockCount ? (
             <div>
               Stock Opname:{" "}
-              <Link
-                href={`/inventory/stock-counts/${adj.stockCount.id}`}
-                className="font-mono text-foreground hover:underline"
-              >
-                {adj.stockCount.code}
-              </Link>
+              {canReadStockCounts ? (
+                <Link
+                  href={`/inventory/stock-counts/${adj.stockCount.id}`}
+                  className="font-mono text-foreground hover:underline"
+                >
+                  {adj.stockCount.code}
+                </Link>
+              ) : (
+                <span className="font-mono text-foreground">
+                  {adj.stockCount.code}
+                </span>
+              )}
             </div>
           ) : null}
         </CardContent>

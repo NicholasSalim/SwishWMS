@@ -1,6 +1,5 @@
-import { Alert } from "@/components/ui/alert";
+import { LocalizedAlert } from "@/components/ui/localized-alert";
 import { translateServerMessage } from "@/i18n/server-en";
-import { getRequestLocale } from "@/server/http/route";
 
 export async function ServerAlert({
   message,
@@ -9,6 +8,12 @@ export async function ServerAlert({
   message: string;
   variant?: "default" | "error" | "success";
 }) {
-  const locale = await getRequestLocale();
-  return <Alert variant={variant}>{translateServerMessage(message, locale)}</Alert>;
+  const enMessage = translateServerMessage(message, "en");
+  return (
+    <LocalizedAlert
+      idMessage={message}
+      enMessage={enMessage}
+      variant={variant}
+    />
+  );
 }

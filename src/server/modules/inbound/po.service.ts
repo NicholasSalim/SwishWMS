@@ -157,6 +157,7 @@ export async function getPurchaseOrderById(
     status: po.status,
     expectedDate: po.expectedDate,
     notes: po.notes,
+    updatedById: po.updatedById,
     createdBy: po.createdBy,
     approvedBy: po.approvedBy,
     approvedAt: po.approvedAt,

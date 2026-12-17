@@ -8,7 +8,9 @@ import {
   Boxes,
   History,
 } from "lucide-react";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { canAccessUserActivityReport } from "@/lib/navigation-access";
 import { cn } from "@/lib/utils";
 
 export type ReportTabKey =
@@ -20,6 +22,8 @@ export type ReportTabKey =
 
 export function ReportTabs({ active }: { active: ReportTabKey }) {
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
+  const canViewUserActivity = canAccessUserActivityReport(permissions);
 
   const tabs: Array<{
     key: ReportTabKey;
@@ -59,9 +63,13 @@ export function ReportTabs({ active }: { active: ReportTabKey }) {
     },
   ];
 
+  const visibleTabs = tabs.filter(
+    (tab) => tab.key !== "user-activity" || canViewUserActivity,
+  );
+
   return (
     <div className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1 sm:inline-flex sm:flex-wrap print:hidden">
-      {tabs.map((tab) => {
+      {visibleTabs.map((tab) => {
         const Icon = tab.icon;
         const isActive = tab.key === active;
         return (

@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Printer } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Printer,
+  XCircle,
+} from "lucide-react";
 import { BarcodeScannerInput } from "@/components/barcode/barcode-scanner-input";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
@@ -78,15 +84,21 @@ interface ReceivingDetailProps {
     }>;
   };
   canExecute: boolean;
+  canScan: boolean;
   canConfirmGrn: boolean;
+  canReverseGrn: boolean;
   canCreateDiscrepancy: boolean;
+  canManageDelivery: boolean;
 }
 
 export function ReceivingDetailClient({
   receiving,
   canExecute,
+  canScan,
   canConfirmGrn,
+  canReverseGrn,
   canCreateDiscrepancy,
+  canManageDelivery,
 }: ReceivingDetailProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
@@ -124,6 +136,10 @@ export function ReceivingDetailClient({
     text: string;
   } | null>(null);
   const { submitting: confirming, run: runConfirmGrn } = useSubmitLock();
+  const { submitting: cancelling, run: runCancelReceiving } = useSubmitLock();
+  const { submitting: reversingGrn, run: runReverseGrn } = useSubmitLock();
+  const [showReverseForm, setShowReverseForm] = useState(false);
+  const [reverseReason, setReverseReason] = useState("");
   const [showDiscForm, setShowDiscForm] = useState(false);
   const firstItem = receiving.items[0];
   const [discProductId, setDiscProductId] = useState(
@@ -161,7 +177,9 @@ export function ReceivingDetailClient({
       setDiscExpected(String(line.expectedBaseQty));
     }
     setDiscActual(
-      String(Number((line.goodBaseQty + line.quarantineBaseQty).toFixed(6))),
+      discType === "DAMAGED"
+        ? String(Number(line.quarantineBaseQty.toFixed(6)))
+        : String(Number((line.goodBaseQty + line.quarantineBaseQty).toFixed(6))),
     );
   }, [discProductId, discType, receiving.items]);
 
@@ -439,6 +457,91 @@ export function ReceivingDetailClient({
     });
   }
 
+  async function handleCancelReceiving() {
+    const ok = await confirm({
+      title: messages.inbound.rcvCancel,
+      description: messages.inbound.rcvCancelPrompt.replace(
+        "{code}",
+        receiving.code,
+      ),
+      confirmLabel: messages.inbound.rcvCancel,
+      destructive: true,
+    });
+    if (!ok) return;
+
+    await runCancelReceiving(async () => {
+      try {
+        const res = await fetch(`/api/v1/receivings/${receiving.id}/cancel`, {
+          method: "POST",
+          headers: { "Idempotency-Key": crypto.randomUUID() },
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          toast.error(json?.error?.message ?? messages.inbound.rcvCancelError);
+          return false;
+        }
+        toast.success(messages.inbound.rcvCancelSuccess);
+        router.refresh();
+        return true;
+      } catch {
+        toast.error(messages.common.networkError);
+        return false;
+      }
+    });
+  }
+
+  async function handleReverseGrn(e: React.FormEvent) {
+    e.preventDefault();
+    if (!receiving.grn) return;
+    const trimmed = reverseReason.trim();
+    if (trimmed.length < 3) {
+      toast.error(messages.inbound.rcvReverseGrnError);
+      return;
+    }
+
+    const ok = await confirm({
+      title: messages.inbound.rcvReverseGrn,
+      description: messages.inbound.rcvReverseGrnPrompt.replace(
+        "{grnCode}",
+        receiving.grn.code,
+      ),
+      confirmLabel: messages.inbound.rcvReverseGrnSubmit,
+      destructive: true,
+    });
+    if (!ok) return;
+
+    await runReverseGrn(async (idempotencyKey) => {
+      try {
+        const res = await fetch(
+          `/api/v1/receivings/${receiving.id}/reverse-grn`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({ reason: trimmed }),
+          },
+        );
+        const json = await res.json();
+        if (!res.ok) {
+          toast.error(
+            json?.error?.message ?? messages.inbound.rcvReverseGrnError,
+          );
+          return false;
+        }
+        toast.success(messages.inbound.rcvReverseGrnSuccess);
+        setShowReverseForm(false);
+        setReverseReason("");
+        router.refresh();
+        return true;
+      } catch {
+        toast.error(messages.common.networkError);
+        return false;
+      }
+    });
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between print:hidden">
@@ -503,7 +606,36 @@ export function ReceivingDetailClient({
             </Button>
           ) : null}
 
-          {receiving.grn ? (
+          {receiving.status === "IN_PROGRESS" &&
+          (canExecute || canManageDelivery) ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={cancelling || confirming}
+              onClick={handleCancelReceiving}
+            >
+              <XCircle className="mr-1.5 h-4 w-4 text-destructive" />
+              {messages.inbound.rcvCancel}
+            </Button>
+          ) : null}
+
+          {receiving.status === "CONFIRMED" &&
+          receiving.grn &&
+          canReverseGrn ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={reversingGrn}
+              onClick={() => setShowReverseForm((prev) => !prev)}
+            >
+              <XCircle className="mr-1.5 h-4 w-4 text-destructive" />
+              {messages.inbound.rcvReverseGrn}
+            </Button>
+          ) : null}
+
+          {receiving.status === "CONFIRMED" && receiving.grn ? (
             <Button
               type="button"
               variant="outline"
@@ -517,7 +649,54 @@ export function ReceivingDetailClient({
         </div>
       </div>
 
-      {receiving.grn ? (
+      {showReverseForm &&
+      receiving.status === "CONFIRMED" &&
+      receiving.grn &&
+      canReverseGrn ? (
+        <Card className="border-destructive/40 print:hidden">
+          <CardContent className="p-4">
+            <form onSubmit={handleReverseGrn} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="reverse-grn-reason">
+                  {messages.inbound.rcvReverseGrnReasonLabel}
+                </Label>
+                <Input
+                  id="reverse-grn-reason"
+                  required
+                  minLength={3}
+                  maxLength={500}
+                  value={reverseReason}
+                  onChange={(e) => setReverseReason(e.target.value)}
+                  placeholder={messages.inbound.rcvReverseGrnReasonPlaceholder}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  size="sm"
+                  disabled={reversingGrn}
+                >
+                  {messages.inbound.rcvReverseGrnSubmit}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setShowReverseForm(false);
+                    setReverseReason("");
+                  }}
+                >
+                  {messages.common.cancel}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {receiving.grn && receiving.status === "CONFIRMED" ? (
         <Alert variant="success">
           {messages.inbound.rcvGrnConfirmedBanner.replace(
             "{grnCode}",
@@ -525,6 +704,15 @@ export function ReceivingDetailClient({
           )}{" "}
           ({formatDateTimeId(receiving.grn.confirmedAt)} ·{" "}
           {receiving.grn.confirmedBy.fullName})
+        </Alert>
+      ) : null}
+
+      {receiving.grn && receiving.status === "CANCELLED" ? (
+        <Alert variant="default">
+          {messages.inbound.rcvGrnReversedBanner.replace(
+            "{grnCode}",
+            receiving.grn.code,
+          )}
         </Alert>
       ) : null}
 
@@ -538,12 +726,14 @@ export function ReceivingDetailClient({
                 receiving.inboundDelivery.purchaseOrder.code,
               )}
             </span>
-            <Link
-              href="/inbound/deliveries/new"
-              className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent print:hidden"
-            >
-              {messages.inbound.delRegisterNextDelivery}
-            </Link>
+            {canManageDelivery ? (
+              <Link
+                href={`/inbound/deliveries/new?poId=${receiving.inboundDelivery.purchaseOrder.id}`}
+                className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent print:hidden"
+              >
+                {messages.inbound.delRegisterNextDelivery}
+              </Link>
+            ) : null}
           </div>
         </Alert>
       ) : null}
@@ -576,7 +766,7 @@ export function ReceivingDetailClient({
       ) : null}
 
 
-      {isEditable ? (
+      {isEditable && canScan ? (
         <Card className="print:hidden">
           <CardContent className="space-y-2.5 p-4">
             <BarcodeScannerInput

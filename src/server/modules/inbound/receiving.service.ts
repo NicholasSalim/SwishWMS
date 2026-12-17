@@ -29,6 +29,7 @@ import {
   createReceivingSchema,
   recordReceivingItemSchema,
   resolveDiscrepancySchema,
+  reverseGrnSchema,
   type ConfirmGrnInput,
   type CreateDiscrepancyInput,
   type CreateReceivingInput,
@@ -36,12 +37,14 @@ import {
   type ListReceivingsQuery,
   type RecordReceivingItemInput,
   type ResolveDiscrepancyInput,
+  type ReverseGrnInput,
 } from "./receiving.schema";
 
 function assertCanReadReceivings(actor: AuthenticatedActor): void {
   if (
     !hasPermission(actor, "receiving:execute") &&
     !hasPermission(actor, "grn:confirm") &&
+    !hasPermission(actor, "grn:reverse") &&
     !hasPermission(actor, "po:read") &&
     !hasPermission(actor, "discrepancy:investigate") &&
     !hasPermission(actor, "discrepancy:approve")
@@ -57,7 +60,8 @@ function assertCanReadDiscrepancies(actor: AuthenticatedActor): void {
     !hasPermission(actor, "discrepancy:create") &&
     !hasPermission(actor, "discrepancy:investigate") &&
     !hasPermission(actor, "discrepancy:approve") &&
-    !hasPermission(actor, "receiving:execute")
+    !hasPermission(actor, "receiving:execute") &&
+    !hasPermission(actor, "po:read")
   ) {
     throw forbiddenError(
       "Anda tidak memiliki izin untuk melihat data selisih (discrepancy).",
@@ -1298,4 +1302,283 @@ export async function resolveDiscrepancy(
   });
 
   return resolved;
+}
+
+export async function cancelReceiving(
+  actor: AuthenticatedActor,
+  id: string,
+  meta: RequestMeta,
+  db: PrismaClient = defaultPrisma,
+) {
+  if (
+    !hasPermission(actor, "receiving:execute") &&
+    !hasPermission(actor, "inbound_delivery:manage")
+  ) {
+    throw forbiddenError(
+      "Anda tidak memiliki izin untuk membatalkan sesi penerimaan barang.",
+    );
+  }
+
+  return db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "receivings" WHERE "id" = ${id} FOR UPDATE
+      `;
+    }
+
+    const existing = await tx.receiving.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        code: true,
+        warehouseId: true,
+        inboundDeliveryId: true,
+        status: true,
+        grn: { select: { id: true } },
+      },
+    });
+    if (!existing) {
+      throw notFoundError("Sesi penerimaan barang tidak ditemukan.");
+    }
+    if (!hasWarehouseAccess(actor, existing.warehouseId)) {
+      throw forbiddenError(
+        "Anda tidak memiliki akses ke gudang penerimaan ini.",
+      );
+    }
+    if (existing.status !== "IN_PROGRESS" || existing.grn) {
+      throw validationError(
+        "Hanya sesi penerimaan berstatus IN_PROGRESS yang belum memiliki GRN yang dapat dibatalkan.",
+      );
+    }
+
+    const cancelled = await tx.receiving.update({
+      where: { id: existing.id },
+      data: { status: "CANCELLED" },
+      select: { id: true, code: true, status: true },
+    });
+
+    await tx.inboundDelivery.update({
+      where: { id: existing.inboundDeliveryId },
+      data: { status: "ARRIVED" },
+    });
+
+    await writeAuditLog(
+      {
+        actorId: actor.userId,
+        action: "RECEIVING_CANCELLED",
+        entityType: "Receiving",
+        entityId: existing.id,
+        warehouseId: existing.warehouseId,
+        before: { status: existing.status, deliveryStatus: "RECEIVING" },
+        after: { status: "CANCELLED", deliveryStatus: "ARRIVED" },
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      },
+      tx,
+    );
+
+    return cancelled;
+  });
+}
+
+export async function reverseGrn(
+  actor: AuthenticatedActor,
+  id: string,
+  rawInput: ReverseGrnInput,
+  meta: RequestMeta,
+  db: PrismaClient = defaultPrisma,
+) {
+  const input = reverseGrnSchema.parse(rawInput);
+  assertAuthorized(actor, { permission: "grn:reverse" });
+
+  return db.$transaction(async (tx) => {
+    if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "receivings" WHERE "id" = ${id} FOR UPDATE
+      `;
+    }
+
+    const existing = await tx.receiving.findUnique({
+      where: { id },
+      include: {
+        grn: true,
+        items: true,
+        inboundDelivery: {
+          include: {
+            purchaseOrder: {
+              include: { items: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      throw notFoundError("Sesi penerimaan barang tidak ditemukan.");
+    }
+    if (!hasWarehouseAccess(actor, existing.warehouseId)) {
+      throw forbiddenError(
+        "Anda tidak memiliki akses ke gudang penerimaan ini.",
+      );
+    }
+    if (existing.status !== "CONFIRMED" || !existing.grn) {
+      throw validationError(
+        "Hanya GRN berstatus CONFIRMED yang dapat dibalikkan (reversal).",
+      );
+    }
+
+    const startedPutaway = await tx.putawayTask.findFirst({
+      where: {
+        grnId: existing.grn.id,
+        status: { not: "PENDING" },
+      },
+      select: { id: true },
+    });
+    if (startedPutaway) {
+      throw validationError(
+        "GRN tidak dapat dibalikkan karena tugas putaway sudah diproses atau selesai.",
+      );
+    }
+
+    // Post compensating REVERSAL ledger entries under row locks.
+    // If stock was moved, reserved, or adjusted, postInventoryMovement throws 400 and rolls back.
+    for (const item of existing.items) {
+      const goodQty = roundQty(decimalToNumber(item.goodBaseQty));
+      const qrtQty = roundQty(decimalToNumber(item.quarantineBaseQty));
+
+      if (goodQty > 0) {
+        await postInventoryMovement(
+          {
+            warehouseId: existing.warehouseId,
+            locationId: existing.receivingLocationId,
+            productId: item.productId,
+            movementType: "REVERSAL",
+            status: "AVAILABLE",
+            qtyDelta: -goodQty,
+            referenceType: "GRN_REVERSAL",
+            referenceId: existing.grn.id,
+            referenceCode: existing.grn.code,
+            idempotencyKey: `grn-rev:${existing.grn.id}:${item.id}:good`,
+            reason: `Pembalikan GRN ${existing.grn.code}: ${input.reason}`,
+            actorId: actor.userId,
+          },
+          tx,
+        );
+      }
+
+      if (qrtQty > 0 && existing.quarantineLocationId) {
+        await postInventoryMovement(
+          {
+            warehouseId: existing.warehouseId,
+            locationId: existing.quarantineLocationId,
+            productId: item.productId,
+            movementType: "REVERSAL",
+            status: "QUARANTINE",
+            qtyDelta: -qrtQty,
+            referenceType: "GRN_REVERSAL",
+            referenceId: existing.grn.id,
+            referenceCode: existing.grn.code,
+            idempotencyKey: `grn-rev:${existing.grn.id}:${item.id}:qrt`,
+            reason: `Pembalikan GRN ${existing.grn.code}: ${input.reason}`,
+            actorId: actor.userId,
+          },
+          tx,
+        );
+      }
+    }
+
+    // Cancel all PENDING putaway tasks generated by this GRN
+    await tx.putawayTask.updateMany({
+      where: { grnId: existing.grn.id, status: "PENDING" },
+      data: { status: "CANCELLED" },
+    });
+
+    // Roll back PO item received quantities and recompute PO status
+    const reversedByPoItem = new Map<string, number>();
+    for (const item of existing.items) {
+      const totalItemQty = roundQty(
+        decimalToNumber(item.goodBaseQty) +
+          decimalToNumber(item.quarantineBaseQty),
+      );
+      if (totalItemQty > 0) {
+        reversedByPoItem.set(
+          item.purchaseOrderItemId,
+          roundQty((reversedByPoItem.get(item.purchaseOrderItemId) ?? 0) + totalItemQty),
+        );
+      }
+    }
+
+    let anyReceivedRemaining = false;
+    let allFullyReceived =
+      existing.inboundDelivery.purchaseOrder.items.length > 0;
+    for (const poItem of existing.inboundDelivery.purchaseOrder.items) {
+      const currentReceived = roundQty(decimalToNumber(poItem.receivedBaseQty));
+      const ordered = roundQty(decimalToNumber(poItem.orderedBaseQty));
+      const delta = reversedByPoItem.get(poItem.id) ?? 0;
+      const nextReceived = roundQty(Math.max(0, currentReceived - delta));
+      if (delta > 0) {
+        await tx.purchaseOrderItem.update({
+          where: { id: poItem.id },
+          data: { receivedBaseQty: nextReceived },
+        });
+      }
+      if (nextReceived > 0) {
+        anyReceivedRemaining = true;
+      }
+      if (nextReceived < ordered) {
+        allFullyReceived = false;
+      }
+    }
+
+    const nextPoStatus = allFullyReceived
+      ? "RECEIVED"
+      : anyReceivedRemaining
+        ? "PARTIALLY_RECEIVED"
+        : "APPROVED";
+    await tx.purchaseOrder.update({
+      where: { id: existing.inboundDelivery.purchaseOrder.id },
+      data: { status: nextPoStatus },
+    });
+
+    await tx.inboundDelivery.update({
+      where: { id: existing.inboundDeliveryId },
+      data: { status: "ARRIVED" },
+    });
+
+    const reversedReceiving = await tx.receiving.update({
+      where: { id: existing.id },
+      data: { status: "CANCELLED" },
+      select: { id: true, code: true, status: true },
+    });
+
+    await writeAuditLog(
+      {
+        actorId: actor.userId,
+        action: "GRN_REVERSED",
+        entityType: "GoodsReceiptNote",
+        entityId: existing.grn.id,
+        warehouseId: existing.warehouseId,
+        before: {
+          receivingStatus: existing.status,
+          deliveryStatus: existing.inboundDelivery.status,
+          poStatus: existing.inboundDelivery.purchaseOrder.status,
+        },
+        after: {
+          receivingStatus: "CANCELLED",
+          deliveryStatus: "ARRIVED",
+          poStatus: nextPoStatus,
+          reason: input.reason,
+        },
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      },
+      tx,
+    );
+
+    return {
+      ...reversedReceiving,
+      grnCode: existing.grn.code,
+      poStatus: nextPoStatus,
+    };
+  });
 }

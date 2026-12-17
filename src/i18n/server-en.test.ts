@@ -121,4 +121,16 @@ describe("i18n parity and server message localization", () => {
       message: "Warehouse created successfully.",
     });
   });
+
+  it("ignores Object.prototype keys in exact and label lookups", () => {
+    expect(translateServerMessage("toString", "en")).toBe("toString");
+    expect(translateServerMessage("constructor", "en")).toBe("constructor");
+    expect(translateServerMessage("valueOf", "en")).toBe("valueOf");
+    expect(
+      translateServerMessage(
+        "constructor harus berupa angka yang valid.",
+        "en",
+      ),
+    ).toBe("constructor must be a valid number.");
+  });
 });

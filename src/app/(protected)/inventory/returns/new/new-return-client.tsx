@@ -22,6 +22,7 @@ export function NewReturnClient({
   locations,
   products,
   salesOrders,
+  canCreateSupplierReturn = true,
 }: {
   warehouses: Array<{ id: string; code: string; name: string }>;
   locations: Array<{ id: string; warehouseId: string; code: string; name: string; type: string }>;
@@ -32,6 +33,7 @@ export function NewReturnClient({
     warehouseId: string;
     customer: { id: string; name: string };
   }>;
+  canCreateSupplierReturn?: boolean;
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
@@ -184,7 +186,9 @@ export function NewReturnClient({
                 onChange={(e) => setType(e.target.value as ReturnTypeValue)}
                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
-                {RETURN_TYPE_VALUES.map((t) => (
+                {RETURN_TYPE_VALUES.filter(
+                  (t) => canCreateSupplierReturn || t === "CUSTOMER_RETURN",
+                ).map((t) => (
                   <option key={t} value={t}>
                     {messages.inventoryControl.retTypeLabels[t]}
                   </option>

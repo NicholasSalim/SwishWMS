@@ -72,9 +72,24 @@ export async function resolveOrderItemsWithBaseQty(
       factor = decimalToNumber(conv.conversionFactor);
     }
 
+    const MAX_ORDER_QTY = 999_999_999;
     const orderedQty = roundQty(item.orderedQty);
+    if (orderedQty <= 0) {
+      throw validationError("Jumlah pesanan harus lebih besar dari nol.");
+    }
+    if (orderedQty > MAX_ORDER_QTY) {
+      throw validationError("Jumlah pesanan terlalu besar.");
+    }
     assertValidQtyForUom(orderedQty, uomCode, "Jumlah pesanan");
     const orderedBaseQty = roundQty(orderedQty * factor);
+    if (orderedBaseQty <= 0) {
+      throw validationError(
+        "Jumlah pesanan (satuan dasar) harus lebih besar dari nol.",
+      );
+    }
+    if (orderedBaseQty > MAX_ORDER_QTY) {
+      throw validationError("Jumlah pesanan (satuan dasar) terlalu besar.");
+    }
     assertValidQtyForUom(
       orderedBaseQty,
       product.baseUom,

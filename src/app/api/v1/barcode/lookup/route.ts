@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
 import {
   assertSameOrigin,
   handleApiRoute,
+  localizedJson,
   parseJsonBody,
   requireSession,
 } from "@/server/http/route";
@@ -22,6 +22,6 @@ export async function POST(request: Request) {
     });
     const body = await parseJsonBody(request, barcodeLookupSchema);
     const result = await lookupBarcode(session.actor, body);
-    return NextResponse.json(result);
+    return localizedJson(result);
   });
 }

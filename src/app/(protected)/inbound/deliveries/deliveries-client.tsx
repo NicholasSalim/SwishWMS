@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { InboundTabs } from "@/components/inbound/inbound-tabs";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { canAccessInboundTab } from "@/lib/navigation-access";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -69,11 +71,16 @@ function deliveryBadgeVariant(
 export function DeliveriesClient({
   warehouses,
   canManage,
+  canExecuteReceiving,
 }: {
   warehouses: WarehouseOption[];
   canManage: boolean;
+  canExecuteReceiving: boolean;
 }) {
+  const showActionsColumn = canManage || canExecuteReceiving;
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
+  const canReadPo = canAccessInboundTab(permissions, "po");
   const confirm = useConfirm();
   const toast = useToast();
   const [search, setSearch] = useState("");
@@ -213,7 +220,7 @@ export function DeliveriesClient({
                 <th className="px-4 py-3">
                   {messages.inbound.delColArrivedAt}
                 </th>
-                {canManage ? (
+                {showActionsColumn ? (
                   <th className="px-4 py-3 text-right">
                     {messages.inbound.delColActions}
                   </th>
@@ -240,7 +247,7 @@ export function DeliveriesClient({
                     <td className="px-4 py-3">
                       <Skeleton className="h-4 w-28" />
                     </td>
-                    {canManage ? (
+                    {showActionsColumn ? (
                       <td className="px-4 py-3 text-right">
                         <Skeleton className="ml-auto h-7 w-7" />
                       </td>
@@ -250,7 +257,7 @@ export function DeliveriesClient({
               ) : rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={canManage ? 6 : 5}
+                    colSpan={showActionsColumn ? 6 : 5}
                     className="px-4 py-10 text-center text-sm text-muted-foreground"
                   >
                     {messages.inbound.delEmpty}
@@ -259,7 +266,7 @@ export function DeliveriesClient({
               ) : (
                 rows.map((row) => {
                   const actions: RowActionItem[] = [];
-                  if (row.status === "ARRIVED") {
+                  if (canExecuteReceiving && row.status === "ARRIVED") {
                     actions.push({
                       kind: "link",
                       label: messages.inbound.delStartReceiving,
@@ -281,7 +288,7 @@ export function DeliveriesClient({
                     actions.push({
                       kind: "link",
                       label: messages.inbound.delRegisterNextDelivery,
-                      href: "/inbound/deliveries/new",
+                      href: `/inbound/deliveries/new?poId=${row.purchaseOrder.id}`,
                     });
                   }
                   if (
@@ -310,12 +317,18 @@ export function DeliveriesClient({
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <Link
-                          href={`/inbound/purchase-orders/${row.purchaseOrder.id}`}
-                          className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:underline"
-                        >
-                          {row.purchaseOrder.code}
-                        </Link>
+                        {canReadPo ? (
+                          <Link
+                            href={`/inbound/purchase-orders/${row.purchaseOrder.id}`}
+                            className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:underline"
+                          >
+                            {row.purchaseOrder.code}
+                          </Link>
+                        ) : (
+                          <span className="font-mono text-xs font-medium text-foreground">
+                            {row.purchaseOrder.code}
+                          </span>
+                        )}
                         <div className="text-xs text-muted-foreground">
                           {row.purchaseOrder.supplier.name}
                         </div>
@@ -346,7 +359,7 @@ export function DeliveriesClient({
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
                         {row.arrivedAt ? formatDateTimeId(row.arrivedAt) : "—"}
                       </td>
-                      {canManage ? (
+                      {showActionsColumn ? (
                         <td className="px-4 py-3 text-right">
                           {actions.length > 0 ? (
                             <RowActionsMenu

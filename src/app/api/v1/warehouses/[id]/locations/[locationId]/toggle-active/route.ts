@@ -1,7 +1,9 @@
+import { localizeResponseMessage } from "@/i18n/server-en";
 import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
+  getRequestLocale,
   handleApiRoute,
   parseJsonBody,
   parseRouteId,
@@ -32,7 +34,8 @@ export async function POST(
           input,
           meta,
         );
-        return { status: 200, body: result };
+        const locale = await getRequestLocale();
+        return { status: 200, body: localizeResponseMessage(result, locale) };
       },
     );
   });

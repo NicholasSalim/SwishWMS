@@ -75,6 +75,7 @@ interface SoDetailProps {
     }>;
   };
   canApprove: boolean;
+  canApproveOrder: boolean;
   canManage: boolean;
   canManageDo: boolean;
   canReserve: boolean;
@@ -114,6 +115,7 @@ function resBadgeVariant(
 export function SoDetailClient({
   so,
   canApprove,
+  canApproveOrder,
   canManage,
   canManageDo,
   canReserve,
@@ -266,7 +268,7 @@ export function SoDetailClient({
             </Link>
           ) : null}
 
-          {so.status === "DRAFT" && canApprove ? (
+          {so.status === "DRAFT" && canApproveOrder ? (
             <Button onClick={handleApprove} disabled={busy}>
               <CheckCircle2 className="mr-1.5 h-4 w-4" />
               {messages.outbound.soApproveButton}
@@ -297,9 +299,9 @@ export function SoDetailClient({
             </Button>
           ) : null}
 
-          {(so.status === "DRAFT" || so.status === "APPROVED") &&
-          !hasAnyDispatched &&
-          (canManage || canApprove) ? (
+          {!hasAnyDispatched &&
+          ((so.status === "DRAFT" && (canManage || canApprove)) ||
+            (so.status === "APPROVED" && canApprove)) ? (
             <Button
               variant="destructive"
               onClick={handleCancel}
@@ -312,7 +314,7 @@ export function SoDetailClient({
         </div>
       </div>
 
-      {so.status === "DRAFT" && canApprove ? (
+      {so.status === "DRAFT" && canApproveOrder ? (
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
           <input
             type="checkbox"

@@ -36,12 +36,13 @@ interface AppSidebarShellProps {
     employeeCode: string;
     email: string;
   };
-  canReadInbound: boolean;
-  canReadOutbound: boolean;
-  canReadInventory: boolean;
+  inboundHref: string | null;
+  outboundHref: string | null;
+  inventoryHref: string | null;
   canReadReports: boolean;
   canReadWarehouses: boolean;
   canReadMasterData: boolean;
+  canReadPartners: boolean;
   canReadEmployees: boolean;
   canReadAuditLogs: boolean;
   children: React.ReactNode;
@@ -58,12 +59,13 @@ function getInitials(name: string): string {
 
 export function AppSidebarShell({
   actor,
-  canReadInbound,
-  canReadOutbound,
-  canReadInventory,
+  inboundHref,
+  outboundHref,
+  inventoryHref,
   canReadReports,
   canReadWarehouses,
   canReadMasterData,
+  canReadPartners,
   canReadEmployees,
   canReadAuditLogs,
   children,
@@ -134,66 +136,77 @@ export function AppSidebarShell({
   const navItems = [
     {
       href: "/dashboard",
+      matchPrefix: "/dashboard",
       label: messages.nav.dashboard,
       icon: LayoutDashboard,
       visible: true,
     },
     {
-      href: "/inbound/purchase-orders",
+      href: inboundHref ?? "/inbound",
+      matchPrefix: "/inbound",
       label: messages.nav.inbound,
       icon: ClipboardList,
-      visible: canReadInbound,
+      visible: inboundHref !== null,
     },
     {
-      href: "/outbound/sales-orders",
+      href: outboundHref ?? "/outbound",
+      matchPrefix: "/outbound",
       label: messages.nav.outbound,
       icon: PackageOpen,
-      visible: canReadOutbound,
+      visible: outboundHref !== null,
     },
     {
-      href: "/inventory",
+      href: inventoryHref ?? "/inventory",
+      matchPrefix: "/inventory",
       label: messages.nav.inventory,
       icon: Boxes,
-      visible: canReadInventory,
+      visible: inventoryHref !== null,
     },
     {
       href: "/reports",
+      matchPrefix: "/reports",
       label: messages.nav.reports,
       icon: BarChart3,
       visible: canReadReports,
     },
     {
       href: "/warehouses",
+      matchPrefix: "/warehouses",
       label: messages.nav.warehouses,
       icon: Warehouse,
       visible: canReadWarehouses,
     },
     {
       href: "/products",
+      matchPrefix: "/products",
       label: messages.nav.products,
       icon: Package,
       visible: canReadMasterData,
     },
     {
       href: "/suppliers",
+      matchPrefix: "/suppliers",
       label: messages.nav.suppliers,
       icon: Truck,
-      visible: canReadMasterData,
+      visible: canReadPartners,
     },
     {
       href: "/customers",
+      matchPrefix: "/customers",
       label: messages.nav.customers,
       icon: Building2,
-      visible: canReadMasterData,
+      visible: canReadPartners,
     },
     {
       href: "/admin/employees",
+      matchPrefix: "/admin/employees",
       label: messages.nav.employees,
       icon: Users,
       visible: canReadEmployees,
     },
     {
       href: "/admin/audit-logs",
+      matchPrefix: "/admin/audit-logs",
       label: messages.nav.auditLogs,
       icon: FileClock,
       visible: canReadAuditLogs,
@@ -322,12 +335,9 @@ export function AppSidebarShell({
             const Icon = item.icon;
             const isActive =
               pathname === item.href ||
-              (item.href !== "/dashboard" &&
-                (pathname.startsWith(item.href) ||
-                  (item.href === "/inbound/purchase-orders" &&
-                    pathname.startsWith("/inbound")) ||
-                  (item.href === "/outbound/sales-orders" &&
-                    pathname.startsWith("/outbound"))));
+              (item.matchPrefix !== "/dashboard" &&
+                (pathname === item.matchPrefix ||
+                  pathname.startsWith(`${item.matchPrefix}/`)));
 
             return (
               <Link

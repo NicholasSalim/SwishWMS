@@ -82,7 +82,7 @@ describe("partner.service", () => {
     const count = vi.fn().mockResolvedValue(28);
 
     const res = await listPartners(
-      operator,
+      warehouseAdmin,
       "supplier",
       { search: "nusantara", page: 2, pageSize: 25, isActive: true },
       { supplier: { findMany, count } } as never,
@@ -113,8 +113,12 @@ describe("partner.service", () => {
     };
 
     await expect(
-      getPartnerById(operator, "customer", "missing-id", db as never),
+      getPartnerById(warehouseAdmin, "customer", "missing-id", db as never),
     ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      listPartners(operator, "supplier", {}, db as never),
+    ).rejects.toMatchObject({ statusCode: 403 });
   });
 
   it("rejects duplicate partner code with 409", async () => {

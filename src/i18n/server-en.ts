@@ -13,6 +13,7 @@ const ENTITY_LABEL_EN: Record<string, string> = {
   "permintaan ini": "this request",
   produk: "product",
   "lokasi gudang": "warehouse location",
+  "retur barang": "return order",
 };
 
 const FIELD_LABEL_EN: Record<string, string> = {
@@ -107,6 +108,62 @@ const SERVER_EXACT_EN: Record<string, string> = {
   "Token reset kata sandi tidak valid.": "Invalid password reset token.",
 
   // --- HTTP, CSRF, Idempotency, Rate Limit & Generic Errors ---
+  "Anda tidak memiliki izin untuk mengakses modul Inbound.":
+    "You do not have permission to access the Inbound module.",
+  "Anda tidak memiliki izin untuk mengakses modul Outbound.":
+    "You do not have permission to access the Outbound module.",
+  "Anda tidak memiliki izin untuk mengakses stasiun pengecekan & pengemasan.":
+    "You do not have permission to access the checking & packing station.",
+  "Anda tidak memiliki izin untuk mengonfirmasi transfer stok.":
+    "You do not have permission to confirm stock transfers.",
+  "Anda tidak memiliki izin untuk melaksanakan transfer stok internal.":
+    "You do not have permission to execute internal stock transfers.",
+  "Stok berstatus STAGED atau IN_TRANSIT tidak dapat dipindahkan melalui transfer manual.":
+    "STAGED or IN_TRANSIT stock cannot be moved via manual transfer.",
+  "Anda tidak memiliki izin untuk membatalkan sesi penerimaan barang.":
+    "You do not have permission to cancel receiving sessions.",
+  "Hanya sesi penerimaan berstatus IN_PROGRESS yang belum memiliki GRN yang dapat dibatalkan.":
+    "Only IN_PROGRESS receiving sessions without a GRN can be cancelled.",
+  "Gudang tidak dapat dinonaktifkan karena masih memiliki saldo stok aktif.":
+    "Warehouse cannot be deactivated while it still has active stock balances.",
+  "Gudang tidak dapat dinonaktifkan karena masih memiliki dokumen atau tugas operasional yang aktif.":
+    "Warehouse cannot be deactivated while it still has active operational documents or tasks.",
+  "Nonaktifkan seluruh lokasi aktif di gudang ini terlebih dahulu.":
+    "Deactivate all active locations in this warehouse first.",
+  "Aktifkan gudang terlebih dahulu sebelum mengaktifkan lokasi.":
+    "Activate the warehouse first before activating this location.",
+  "Lokasi tidak dapat dinonaktifkan karena masih memiliki saldo stok aktif.":
+    "Location cannot be deactivated while it still has active stock balances.",
+  "Lokasi tidak dapat dinonaktifkan karena masih digunakan oleh tugas atau dokumen operasional yang aktif.":
+    "Location cannot be deactivated while it is referenced by active operational tasks or documents.",
+  "Produk tidak dapat dinonaktifkan karena masih memiliki saldo stok aktif.":
+    "Product cannot be deactivated while it still has active stock balances.",
+  "Produk tidak dapat dinonaktifkan karena masih memiliki reservasi stok aktif.":
+    "Product cannot be deactivated while it still has active stock reservations.",
+  "Produk tidak dapat dinonaktifkan karena masih digunakan oleh pesanan atau tugas operasional yang aktif.":
+    "Product cannot be deactivated while it is referenced by active orders or operational tasks.",
+  "Hanya penyetuju stock opname yang dapat meminta hitung ulang pada sesi blind count.":
+    "Only a stock count approver can request a recount on a blind count session.",
+  "Anda tidak memiliki izin untuk melihat data pemasok atau pelanggan.":
+    "You do not have permission to view supplier or customer records.",
+  "Anda tidak memiliki izin untuk mengelola lokasi gudang.":
+    "You do not have permission to manage warehouse locations.",
+  "Anda tidak memiliki izin untuk mengakses laporan aktivitas pengguna.":
+    "You do not have permission to access the user activity report.",
+  "Alasan pembalikan GRN minimal 3 karakter.":
+    "GRN reversal reason must be at least 3 characters.",
+  "Alasan pembalikan GRN maksimal 500 karakter.":
+    "GRN reversal reason must be at most 500 characters.",
+  "Hanya GRN berstatus CONFIRMED yang dapat dibalikkan (reversal).":
+    "Only CONFIRMED GRNs can be reversed.",
+  "GRN tidak dapat dibalikkan karena tugas putaway sudah diproses atau selesai.":
+    "GRN cannot be reversed because putaway tasks have already been started or completed.",
+  "Anda tidak memiliki izin untuk mencatat penerimaan retur pelanggan.":
+    "You do not have permission to register customer return receipts.",
+  "Anda tidak memiliki izin untuk menyelesaikan retur barang.":
+    "You do not have permission to complete return orders.",
+  "Penyelesaian retur ke pemasok atau pemusnahan (DISPOSAL) memerlukan persetujuan Warehouse Manager.":
+    "Completing supplier returns or DISPOSAL dispositions requires Warehouse Manager approval.",
   "Data tidak ditemukan.": "Record not found.",
   "Data tidak valid.": "Invalid data.",
   "Format ID parameter tidak valid.": "Invalid parameter ID format.",
@@ -775,42 +832,65 @@ const SERVER_EXACT_EN: Record<string, string> = {
   "Transfer minimal memiliki 1 baris produk.":
     "Transfer must have at least 1 product line.",
   "Transfer stok tidak ditemukan.": "Stock transfer not found.",
+  "Jumlah pesanan terlalu besar.": "Order quantity is too large.",
+  "Jumlah pesanan (satuan dasar) harus lebih besar dari nol.":
+    "Order quantity (base unit) must be greater than zero.",
+  "Jumlah pesanan (satuan dasar) terlalu besar.":
+    "Order quantity (base unit) is too large.",
+  "Harga satuan terlalu besar.": "Unit price is too large.",
+  "Jumlah barang baik terlalu besar.": "Good quantity is too large.",
+  "Jumlah karantina/rusak terlalu besar.":
+    "Quarantine/damaged quantity is too large.",
 };
+
+function lookupMap(
+  map: Record<string, string>,
+  key: string,
+): string | undefined {
+  return Object.hasOwn(map, key) ? map[key] : undefined;
+}
 
 type PatternRule = [RegExp, (...args: string[]) => string];
 
 const SERVER_PATTERN_EN: PatternRule[] = [
   [
     /^(Pemasok|Pelanggan) tidak ditemukan\.$/,
-    (_, label) => `${ENTITY_LABEL_EN[label] ?? label} not found.`,
+    (_, label) => `${lookupMap(ENTITY_LABEL_EN, label) ?? label} not found.`,
   ],
   [
     /^(Pemasok|Pelanggan) berhasil dibuat\.$/,
-    (_, label) => `${ENTITY_LABEL_EN[label] ?? label} created successfully.`,
+    (_, label) =>
+      `${lookupMap(ENTITY_LABEL_EN, label) ?? label} created successfully.`,
   ],
   [
     /^(Pemasok|Pelanggan) berhasil diaktifkan kembali\.$/,
-    (_, label) => `${ENTITY_LABEL_EN[label] ?? label} reactivated successfully.`,
+    (_, label) =>
+      `${lookupMap(ENTITY_LABEL_EN, label) ?? label} reactivated successfully.`,
   ],
   [
     /^(Pemasok|Pelanggan) berhasil dinonaktifkan\.$/,
-    (_, label) => `${ENTITY_LABEL_EN[label] ?? label} deactivated successfully.`,
+    (_, label) =>
+      `${lookupMap(ENTITY_LABEL_EN, label) ?? label} deactivated successfully.`,
   ],
   [
     /^(Pemasok|Pelanggan) sudah aktif\.$/,
-    (_, label) => `${ENTITY_LABEL_EN[label] ?? label} is already active.`,
+    (_, label) =>
+      `${lookupMap(ENTITY_LABEL_EN, label) ?? label} is already active.`,
   ],
   [
     /^(Pemasok|Pelanggan) sudah nonaktif\.$/,
-    (_, label) => `${ENTITY_LABEL_EN[label] ?? label} is already inactive.`,
+    (_, label) =>
+      `${lookupMap(ENTITY_LABEL_EN, label) ?? label} is already inactive.`,
   ],
   [
     /^Data (pemasok|pelanggan) berhasil diperbarui\.$/,
-    (_, label) => `${ENTITY_LABEL_EN[label] === "supplier" ? "Supplier" : "Customer"} updated successfully.`,
+    (_, label) =>
+      `${lookupMap(ENTITY_LABEL_EN, label) === "supplier" ? "Supplier" : "Customer"} updated successfully.`,
   ],
   [
     /^Kode (pemasok|pelanggan) tersebut sudah terdaftar\.$/,
-    (_, label) => `That ${ENTITY_LABEL_EN[label] ?? label} code is already registered.`,
+    (_, label) =>
+      `That ${lookupMap(ENTITY_LABEL_EN, label) ?? label} code is already registered.`,
   ],
   [
     /^Header (.+) permintaan tidak valid\.$/,
@@ -826,17 +906,18 @@ const SERVER_PATTERN_EN: PatternRule[] = [
   ],
   [
     /^(.+) harus berupa angka yang valid\.$/,
-    (_, label) => `${FIELD_LABEL_EN[label] ?? label} must be a valid number.`,
+    (_, label) =>
+      `${lookupMap(FIELD_LABEL_EN, label) ?? label} must be a valid number.`,
   ],
   [
     /^(.+) untuk satuan (.+) harus berupa bilangan bulat \(tidak boleh desimal\)\.$/,
     (_, label, uom) =>
-      `${FIELD_LABEL_EN[label] ?? label} for unit ${uom} must be a whole number (decimals not allowed).`,
+      `${lookupMap(FIELD_LABEL_EN, label) ?? label} for unit ${uom} must be a whole number (decimals not allowed).`,
   ],
   [
     /^Pemisahan tugas: Anda tidak dapat menyetujui (.+) yang Anda ajukan sendiri\.$/,
     (_, op) =>
-      `Separation of duties: You cannot approve a ${ENTITY_LABEL_EN[op] ?? op} that you submitted yourself.`,
+      `Separation of duties: You cannot approve a ${lookupMap(ENTITY_LABEL_EN, op) ?? op} that you submitted yourself.`,
   ],
   [
     /^Produk pada baris (.+) tidak ditemukan\.$/,
@@ -1079,7 +1160,7 @@ const SERVER_PATTERN_EN: PatternRule[] = [
 
 export function translateServerMessage(message: string, locale: Locale): string {
   if (locale !== "en" || !message) return message;
-  const exact = SERVER_EXACT_EN[message];
+  const exact = lookupMap(SERVER_EXACT_EN, message);
   if (exact) return exact;
   for (const [pattern, formatter] of SERVER_PATTERN_EN) {
     const match = message.match(pattern);

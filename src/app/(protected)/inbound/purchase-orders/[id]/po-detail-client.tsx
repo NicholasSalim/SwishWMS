@@ -58,6 +58,7 @@ interface PoDetailProps {
     }>;
   };
   canApprove: boolean;
+  canApproveOrder: boolean;
   canManage: boolean;
   canManageDeliveries: boolean;
 }
@@ -65,6 +66,7 @@ interface PoDetailProps {
 export function PoDetailClient({
   po,
   canApprove,
+  canApproveOrder,
   canManage,
   canManageDeliveries,
 }: PoDetailProps) {
@@ -163,7 +165,7 @@ export function PoDetailClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {po.status === "DRAFT" && canApprove ? (
+          {po.status === "DRAFT" && canApproveOrder ? (
             <Button
               type="button"
               size="sm"
@@ -185,8 +187,9 @@ export function PoDetailClient({
             </Link>
           ) : null}
 
-          {(po.status === "DRAFT" || po.status === "APPROVED") &&
-          (canManage || canApprove) ? (
+          {!hasActiveDelivery &&
+          ((po.status === "DRAFT" && (canManage || canApprove)) ||
+            (po.status === "APPROVED" && canApprove)) ? (
             <Button
               type="button"
               variant="outline"

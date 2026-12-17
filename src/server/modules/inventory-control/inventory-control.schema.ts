@@ -172,6 +172,15 @@ export const listStockCountsQuerySchema = z.object({
 export type ListStockCountsQuery = z.infer<typeof listStockCountsQuerySchema>;
 
 // --- Internal Transfers & Status Dispositions ---
+export const TRANSFERABLE_STOCK_STATUS_VALUES = [
+  "AVAILABLE",
+  "QUARANTINE",
+  "DAMAGED",
+] as const;
+export const transferableStockStatusSchema = z.enum(
+  TRANSFERABLE_STOCK_STATUS_VALUES,
+);
+
 export const createTransferSchema = z.object({
   warehouseId: z.string().trim().min(1, "Gudang wajib dipilih.").max(64),
   notes: z.string().trim().max(1000).nullable().optional(),
@@ -181,8 +190,8 @@ export const createTransferSchema = z.object({
         productId: z.string().trim().min(1).max(64),
         fromLocationId: z.string().trim().min(1).max(64),
         toLocationId: z.string().trim().min(1).max(64),
-        fromStatus: stockStatusSchema.default("AVAILABLE"),
-        toStatus: stockStatusSchema.default("AVAILABLE"),
+        fromStatus: transferableStockStatusSchema.default("AVAILABLE"),
+        toStatus: transferableStockStatusSchema.default("AVAILABLE"),
         qtyBase: z
           .number()
           .finite("Jumlah transfer tidak valid.")

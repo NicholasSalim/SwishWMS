@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, ClipboardCheck, XCircle } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,12 +44,16 @@ interface ReturnDetailProps {
   };
   locations: Array<{ id: string; code: string; name: string; type: string }>;
   canManage: boolean;
+  canComplete: boolean;
+  requiresManagerApproval: boolean;
 }
 
 export function ReturnDetailClient({
   returnOrder: ret,
   locations,
   canManage,
+  canComplete,
+  requiresManagerApproval,
 }: ReturnDetailProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
@@ -86,12 +91,14 @@ export function ReturnDetailClient({
     for (const it of ret.items) {
       map[it.id] = {
         disposition: it.disposition ?? defaultDisposition,
-        targetLocationId: it.targetLocation?.id ?? ret.receivingLocation.id,
+        targetLocationId:
+          it.targetLocation?.id ??
+          (ret.type === "SUPPLIER_RETURN" ? "" : ret.receivingLocation.id),
         inspectionNote: it.inspectionNote ?? "",
       };
     }
     setDispositions(map);
-  }, [ret.items, ret.receivingLocation.id, defaultDisposition]);
+  }, [ret.items, ret.receivingLocation.id, ret.type, defaultDisposition]);
 
   async function postEndpoint(
     endpoint: string,
@@ -178,7 +185,7 @@ export function ReturnDetailClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {ret.status === "INSPECTED" && canManage ? (
+          {ret.status === "INSPECTED" && canComplete ? (
             <Button
               onClick={async () => {
                 const ok = await confirm({
@@ -225,6 +232,12 @@ export function ReturnDetailClient({
         </div>
       </div>
 
+      {ret.status === "INSPECTED" && requiresManagerApproval ? (
+        <Alert variant="default">
+          {messages.inventoryControl.retManagerApprovalNotice}
+        </Alert>
+      ) : null}
+
 
       <Card>
         <CardHeader className="border-b border-border py-3.5">
@@ -238,7 +251,8 @@ export function ReturnDetailClient({
             {ret.items.map((it) => {
               const cfg = dispositions[it.id] ?? {
                 disposition: defaultDisposition,
-                targetLocationId: ret.receivingLocation.id,
+                targetLocationId:
+                  ret.type === "SUPPLIER_RETURN" ? "" : ret.receivingLocation.id,
                 inspectionNote: "",
               };
               const editable =
@@ -312,6 +326,11 @@ export function ReturnDetailClient({
                         }
                         className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
                       >
+                        {ret.type === "SUPPLIER_RETURN" ? (
+                          <option value="">
+                            {messages.inventoryControl.retAutoSourceLoc}
+                          </option>
+                        ) : null}
                         {locations.map((l) => (
                           <option key={l.id} value={l.id}>
                             {l.code} ({l.type})

@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { OutboundTabs } from "@/components/outbound/outbound-tabs";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { canAccessOutboundTab } from "@/lib/navigation-access";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -69,6 +71,8 @@ export function DeliveryOrdersClient({
   canManage: boolean;
 }) {
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
+  const canReadShipments = canAccessOutboundTab(permissions, "shipments");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [warehouseFilter, setWarehouseFilter] = useState("");
@@ -223,12 +227,18 @@ export function DeliveryOrdersClient({
                         {row.pickingTaskCount} pick · {row.packageCount} pkg
                       </div>
                       {row.shipment ? (
-                        <Link
-                          href={`/outbound/shipments/${row.shipment.id}`}
-                          className="font-mono text-foreground hover:underline"
-                        >
-                          {row.shipment.suratJalanCode}
-                        </Link>
+                        canReadShipments ? (
+                          <Link
+                            href={`/outbound/shipments/${row.shipment.id}`}
+                            className="font-mono text-foreground hover:underline"
+                          >
+                            {row.shipment.suratJalanCode}
+                          </Link>
+                        ) : (
+                          <span className="font-mono text-foreground">
+                            {row.shipment.suratJalanCode}
+                          </span>
+                        )
                       ) : null}
                     </td>
                     <td className="px-4 py-3">

@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, RefreshCw, Save, Send, X } from "lucide-react";
 import { BarcodeScannerInput } from "@/components/barcode/barcode-scanner-input";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { canAccessInventoryTab } from "@/lib/navigation-access";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +60,8 @@ export function StockCountDetailClient({
 }: StockCountDetailProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
+  const canReadAdjustments = canAccessInventoryTab(permissions, "adjustments");
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
@@ -116,6 +120,10 @@ export function StockCountDetailClient({
   }
 
   const hasRecountItems = sc.items.some((i) => i.needsRecount);
+  const showRecountCol =
+    !sc.hideSystemQty ||
+    hasRecountItems ||
+    sc.items.some((i) => i.recountQty !== null);
 
   async function postEndpoint(
     endpoint: string,
@@ -261,15 +269,21 @@ export function StockCountDetailClient({
       {sc.adjustments.length > 0 ? (
         <Alert variant="success">
           {messages.inventoryControl.cntGeneratedAdjNotice}{" "}
-          {sc.adjustments.map((a) => (
-            <Link
-              key={a.id}
-              href={`/inventory/adjustments/${a.id}`}
-              className="ml-1 font-mono underline"
-            >
-              {a.code}
-            </Link>
-          ))}
+          {sc.adjustments.map((a) =>
+            canReadAdjustments ? (
+              <Link
+                key={a.id}
+                href={`/inventory/adjustments/${a.id}`}
+                className="ml-1 font-mono underline"
+              >
+                {a.code}
+              </Link>
+            ) : (
+              <span key={a.id} className="ml-1 font-mono">
+                {a.code}
+              </span>
+            ),
+          )}
         </Alert>
       ) : null}
 
@@ -439,7 +453,7 @@ export function StockCountDetailClient({
                   <th className="px-4 py-3 text-right font-medium">
                     {messages.inventoryControl.cntColCounted}
                   </th>
-                  {!sc.hideSystemQty ? (
+                  {showRecountCol ? (
                     <th className="px-4 py-3 text-right font-medium">
                       {messages.inventoryControl.cntColRecount}
                     </th>
@@ -449,7 +463,9 @@ export function StockCountDetailClient({
                       {messages.inventoryControl.cntColVariance}
                     </th>
                   ) : null}
-                  {sc.status === "PENDING_REVIEW" && canInvestigate ? (
+                  {sc.status === "PENDING_REVIEW" &&
+                  canInvestigate &&
+                  !sc.hideSystemQty ? (
                     <th className="px-4 py-3 text-right font-medium" />
                   ) : null}
                 </tr>
@@ -508,7 +524,7 @@ export function StockCountDetailClient({
                         </span>
                       )}
                     </td>
-                    {!sc.hideSystemQty ? (
+                    {showRecountCol ? (
                       <td className="px-4 py-3 text-right">
                         {sc.status === "PENDING_REVIEW" &&
                         it.needsRecount &&
@@ -542,7 +558,9 @@ export function StockCountDetailClient({
                           : "—"}
                       </td>
                     ) : null}
-                    {sc.status === "PENDING_REVIEW" && canInvestigate ? (
+                    {sc.status === "PENDING_REVIEW" &&
+                    canInvestigate &&
+                    !sc.hideSystemQty ? (
                       <td className="px-4 py-3 text-right">
                         {!it.needsRecount ? (
                           <Button

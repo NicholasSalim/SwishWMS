@@ -1,6 +1,6 @@
-import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
+import { requirePageSession } from "@/server/http/page";
 import { parseRouteId } from "@/server/http/route";
 import { getReturnById } from "@/server/modules/inventory-control/return.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -19,9 +19,11 @@ export default async function ReturnDetailPage({
     returnOrder = await getReturnById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Retur barang tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error ? err.message : "Retur barang tidak ditemukan."
+        }
+      />
     );
   }
 
@@ -30,6 +32,20 @@ export default async function ReturnDetailPage({
     orderBy: { code: "asc" },
     select: { id: true, code: true, name: true, type: true },
   });
+
+  const canManage = hasPermission(session.actor, "return:manage");
+  const canApprove = hasPermission(session.actor, "return:approve");
+  const requiresManagerApproval =
+    returnOrder.type === "SUPPLIER_RETURN" ||
+    returnOrder.items.some(
+      (i) => i.disposition === "DISPOSAL" || i.disposition === "SUPPLIER_RETURN",
+    );
+  const passesSoD =
+    session.actor.userId !== returnOrder.createdById &&
+    session.actor.userId !== returnOrder.inspectedById;
+  const canComplete = requiresManagerApproval
+    ? canApprove && passesSoD
+    : canManage || canApprove;
 
   return (
     <ReturnDetailClient
@@ -46,7 +62,11 @@ export default async function ReturnDetailPage({
         items: returnOrder.items,
       }}
       locations={locations}
-      canManage={hasPermission(session.actor, "return:manage")}
+      canManage={canManage}
+      canComplete={canComplete}
+      requiresManagerApproval={
+        requiresManagerApproval && !canComplete && canManage
+      }
     />
   );
 }

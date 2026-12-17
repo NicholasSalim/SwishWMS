@@ -1,13 +1,18 @@
-import { requirePageSession } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
 import { prisma } from "@/server/db/prisma";
+import { requirePageSession } from "@/server/http/page";
 import { hasPermission } from "@/server/security/rbac";
 import { NewReturnClient } from "./new-return-client";
 
 export default async function NewReturnPage() {
   const session = await requirePageSession();
 
-  if (!hasPermission(session.actor, "return:manage")) {
+  const canCreateCustomer =
+    hasPermission(session.actor, "return:receive") ||
+    hasPermission(session.actor, "return:manage");
+  const canCreateSupplier = hasPermission(session.actor, "return:manage");
+
+  if (!canCreateCustomer) {
     return (
       <ServerAlert message="Anda tidak memiliki izin untuk mencatat retur barang." />
     );
@@ -58,6 +63,7 @@ export default async function NewReturnPage() {
       locations={locations}
       products={products}
       salesOrders={salesOrders}
+      canCreateSupplierReturn={canCreateSupplier}
     />
   );
 }

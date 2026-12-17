@@ -1,6 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
-import { Alert } from "@/components/ui/alert";
 import { parseRouteId } from "@/server/http/route";
 import { getPurchaseOrderById } from "@/server/modules/inbound/po.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -25,9 +24,11 @@ export default async function PurchaseOrderDetailPage({
     po = await getPurchaseOrderById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Purchase Order tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error ? err.message : "Purchase Order tidak ditemukan."
+        }
+      />
     );
   }
 
@@ -46,6 +47,11 @@ export default async function PurchaseOrderDetailPage({
         })),
       }}
       canApprove={hasPermission(session.actor, "po:approve")}
+      canApproveOrder={
+        hasPermission(session.actor, "po:approve") &&
+        po.createdBy.id !== session.actor.userId &&
+        po.updatedById !== session.actor.userId
+      }
       canManage={hasPermission(session.actor, "po:manage")}
       canManageDeliveries={hasPermission(
         session.actor,

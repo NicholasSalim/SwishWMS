@@ -48,11 +48,13 @@ export const poItemInputSchema = z.object({
   orderedQty: z
     .number()
     .finite("Jumlah pesanan harus berupa angka valid.")
-    .positive("Jumlah pesanan harus lebih besar dari nol."),
+    .positive("Jumlah pesanan harus lebih besar dari nol.")
+    .max(999_999_999, "Jumlah pesanan terlalu besar."),
   unitPrice: z
     .number()
     .finite("Harga satuan tidak valid.")
     .nonnegative("Harga satuan tidak boleh negatif.")
+    .max(999_999_999_999.99, "Harga satuan terlalu besar.")
     .optional()
     .nullable(),
   notes: z.string().trim().max(300).optional().nullable(),

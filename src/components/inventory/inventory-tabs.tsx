@@ -9,19 +9,19 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import {
+  canAccessInventoryTab,
+  type InventoryTabKey,
+} from "@/lib/navigation-access";
 import { cn } from "@/lib/utils";
 
-export type InventoryTabKey =
-  | "balances"
-  | "movements"
-  | "stock-counts"
-  | "adjustments"
-  | "transfers"
-  | "returns";
+export type { InventoryTabKey };
 
 export function InventoryTabs({ active }: { active: InventoryTabKey }) {
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
 
   const tabs: Array<{
     key: InventoryTabKey;
@@ -67,9 +67,13 @@ export function InventoryTabs({ active }: { active: InventoryTabKey }) {
     },
   ];
 
+  const visibleTabs = tabs.filter((tab) =>
+    canAccessInventoryTab(permissions, tab.key),
+  );
+
   return (
     <div className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1 sm:inline-flex sm:flex-wrap">
-      {tabs.map((tab) => {
+      {visibleTabs.map((tab) => {
         const Icon = tab.icon;
         const isActive = tab.key === active;
         return (

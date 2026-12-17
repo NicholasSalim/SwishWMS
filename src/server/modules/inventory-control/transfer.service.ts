@@ -345,7 +345,16 @@ export async function confirmTransfer(
   meta: RequestMeta,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "transfer:execute" });
+  const canExecute = hasPermission(actor, "transfer:execute");
+  const canApproveStatusChange =
+    hasPermission(actor, "discrepancy:approve") ||
+    hasPermission(actor, "inventory.adjustment:approve");
+
+  if (!canExecute && !canApproveStatusChange) {
+    throw forbiddenError(
+      "Anda tidak memiliki izin untuk mengonfirmasi transfer stok.",
+    );
+  }
 
   return db.$transaction(async (tx) => {
     await lockTransferRow(tx, id);
@@ -370,14 +379,29 @@ export async function confirmTransfer(
     const hasStatusChange = transfer.items.some(
       (i) => i.fromStatus !== i.toStatus,
     );
-    if (
-      hasStatusChange &&
-      !hasPermission(actor, "discrepancy:approve") &&
-      !hasPermission(actor, "inventory.adjustment:approve")
-    ) {
+    if (hasStatusChange) {
+      if (!canApproveStatusChange) {
+        throw forbiddenError(
+          "Perubahan status stok (karantina/rusak) memerlukan izin persetujuan manajer.",
+        );
+      }
+    } else if (!canExecute) {
       throw forbiddenError(
-        "Perubahan status stok (karantina/rusak) memerlukan izin persetujuan manajer.",
+        "Anda tidak memiliki izin untuk melaksanakan transfer stok internal.",
       );
+    }
+
+    for (const item of transfer.items) {
+      if (
+        item.fromStatus === "STAGED" ||
+        item.fromStatus === "IN_TRANSIT" ||
+        item.toStatus === "STAGED" ||
+        item.toStatus === "IN_TRANSIT"
+      ) {
+        throw validationError(
+          "Stok berstatus STAGED atau IN_TRANSIT tidak dapat dipindahkan melalui transfer manual.",
+        );
+      }
     }
 
     for (const item of transfer.items) {

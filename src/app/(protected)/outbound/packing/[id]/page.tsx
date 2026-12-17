@@ -1,5 +1,6 @@
+import { ServerAlert } from "@/components/ui/server-alert";
+import { canAccessOutboundTab } from "@/lib/navigation-access";
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
 import { parseRouteId } from "@/server/http/route";
 import { getDeliveryOrderById } from "@/server/modules/outbound/delivery-order.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -12,15 +13,25 @@ export default async function PackingStationPage({
 }) {
   const session = await requirePageSession();
 
+  if (!canAccessOutboundTab(session.actor.permissions, "packing")) {
+    return (
+      <ServerAlert message="Anda tidak memiliki izin untuk mengakses stasiun pengecekan & pengemasan." />
+    );
+  }
+
   const { id } = await params;
   let deliveryOrder;
   try {
     deliveryOrder = await getDeliveryOrderById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Delivery Order tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error
+            ? err.message
+            : "Delivery Order tidak ditemukan."
+        }
+      />
     );
   }
 

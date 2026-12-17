@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { InboundTabs } from "@/components/inbound/inbound-tabs";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { canAccessInboundTab } from "@/lib/navigation-access";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +56,8 @@ export function DiscrepanciesClient({
   canApprove: boolean;
 }) {
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
+  const canReadReceivings = canAccessInboundTab(permissions, "receiving");
   const confirm = useConfirm();
   const toast = useToast();
   const [search, setSearch] = useState("");
@@ -236,12 +240,18 @@ export function DiscrepanciesClient({
                       className="transition-colors hover:bg-muted/30"
                     >
                       <td className="px-4 py-3">
-                        <Link
-                          href={`/inbound/receiving/${row.receiving.id}`}
-                          className="font-mono text-xs font-semibold text-foreground underline-offset-4 hover:underline"
-                        >
-                          {row.receiving.code}
-                        </Link>
+                        {canReadReceivings ? (
+                          <Link
+                            href={`/inbound/receiving/${row.receiving.id}`}
+                            className="font-mono text-xs font-semibold text-foreground underline-offset-4 hover:underline"
+                          >
+                            {row.receiving.code}
+                          </Link>
+                        ) : (
+                          <span className="font-mono text-xs font-semibold text-foreground">
+                            {row.receiving.code}
+                          </span>
+                        )}
                         <div className="text-[11px] text-muted-foreground">
                           {formatDateTimeId(row.createdAt)}
                         </div>

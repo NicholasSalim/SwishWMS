@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,12 +32,16 @@ interface TransferDetailProps {
       qtyBase: number;
     }>;
   };
-  canExecute: boolean;
+  canConfirm: boolean;
+  canCancel: boolean;
+  requiresManagerApproval: boolean;
 }
 
 export function TransferDetailClient({
   transfer: trf,
-  canExecute,
+  canConfirm,
+  canCancel,
+  requiresManagerApproval,
 }: TransferDetailProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
@@ -105,49 +110,61 @@ export function TransferDetailClient({
           </p>
         </div>
 
-        {trf.status === "DRAFT" && canExecute ? (
+        {trf.status === "DRAFT" && (canConfirm || canCancel) ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              onClick={async () => {
-                const ok = await confirm({
-                  title: messages.inventoryControl.trfConfirmButton,
-                  description: messages.inventoryControl.trfConfirmPrompt.replace(
-                    "{code}",
-                    trf.code,
-                  ),
-                  confirmLabel: messages.inventoryControl.trfConfirmButton,
-                  cancelLabel: messages.common.cancel,
-                });
-                if (ok) void runAction("confirm");
-              }}
-              disabled={busy}
-            >
-              <CheckCircle2 className="mr-1.5 h-4 w-4" />
-              {messages.inventoryControl.trfConfirmButton}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={async () => {
-                const ok = await confirm({
-                  title: messages.inventoryControl.trfCancelButton,
-                  description: messages.inventoryControl.trfCancelConfirm.replace(
-                    "{code}",
-                    trf.code,
-                  ),
-                  confirmLabel: messages.inventoryControl.trfCancelButton,
-                  cancelLabel: messages.common.cancel,
-                  destructive: true,
-                });
-                if (ok) void runAction("cancel");
-              }}
-              disabled={busy}
-            >
-              <XCircle className="mr-1.5 h-4 w-4" />
-              {messages.inventoryControl.trfCancelButton}
-            </Button>
+            {canConfirm ? (
+              <Button
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: messages.inventoryControl.trfConfirmButton,
+                    description:
+                      messages.inventoryControl.trfConfirmPrompt.replace(
+                        "{code}",
+                        trf.code,
+                      ),
+                    confirmLabel: messages.inventoryControl.trfConfirmButton,
+                    cancelLabel: messages.common.cancel,
+                  });
+                  if (ok) void runAction("confirm");
+                }}
+                disabled={busy}
+              >
+                <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                {messages.inventoryControl.trfConfirmButton}
+              </Button>
+            ) : null}
+            {canCancel ? (
+              <Button
+                variant="destructive"
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: messages.inventoryControl.trfCancelButton,
+                    description:
+                      messages.inventoryControl.trfCancelConfirm.replace(
+                        "{code}",
+                        trf.code,
+                      ),
+                    confirmLabel: messages.inventoryControl.trfCancelButton,
+                    cancelLabel: messages.common.cancel,
+                    destructive: true,
+                  });
+                  if (ok) void runAction("cancel");
+                }}
+                disabled={busy}
+              >
+                <XCircle className="mr-1.5 h-4 w-4" />
+                {messages.inventoryControl.trfCancelButton}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
+
+      {trf.status === "DRAFT" && requiresManagerApproval ? (
+        <Alert variant="default">
+          {messages.inventoryControl.trfManagerApprovalNotice}
+        </Alert>
+      ) : null}
 
 
       <Card className="overflow-hidden">

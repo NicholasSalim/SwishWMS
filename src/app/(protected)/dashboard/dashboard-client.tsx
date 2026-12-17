@@ -44,12 +44,13 @@ interface DashboardClientProps {
   warehousesCount: number;
   permissionsCount: number;
   pendingTasks: DashboardTaskItem[];
-  canReadInbound: boolean;
-  canReadOutbound: boolean;
-  canReadInventory: boolean;
+  inboundHref: string | null;
+  outboundHref: string | null;
+  inventoryHref: string | null;
   canReadReports: boolean;
   canReadWarehouses: boolean;
   canReadMasterData: boolean;
+  canReadPartners: boolean;
   canReadEmployees: boolean;
   canReadAuditLogs: boolean;
 }
@@ -61,12 +62,13 @@ export function DashboardClient({
   warehousesCount,
   permissionsCount,
   pendingTasks,
-  canReadInbound,
-  canReadOutbound,
-  canReadInventory,
+  inboundHref,
+  outboundHref,
+  inventoryHref,
   canReadReports,
   canReadWarehouses,
   canReadMasterData,
+  canReadPartners,
   canReadEmployees,
   canReadAuditLogs,
 }: DashboardClientProps) {
@@ -78,26 +80,26 @@ export function DashboardClient({
     icon: React.ComponentType<{ className?: string }>;
   }> = [];
 
-  if (canReadInbound) {
+  if (inboundHref) {
     quickLinks.push({
       title: messages.nav.inbound,
-      href: "/inbound/purchase-orders",
+      href: inboundHref,
       icon: ClipboardList,
     });
   }
 
-  if (canReadOutbound) {
+  if (outboundHref) {
     quickLinks.push({
       title: messages.nav.outbound,
-      href: "/outbound/sales-orders",
+      href: outboundHref,
       icon: PackageOpen,
     });
   }
 
-  if (canReadInventory) {
+  if (inventoryHref) {
     quickLinks.push({
       title: messages.nav.inventory,
-      href: "/inventory",
+      href: inventoryHref,
       icon: Boxes,
     });
   }
@@ -124,6 +126,9 @@ export function DashboardClient({
       href: "/products",
       icon: Package,
     });
+  }
+
+  if (canReadPartners) {
     quickLinks.push({
       title: messages.nav.suppliers,
       href: "/suppliers",

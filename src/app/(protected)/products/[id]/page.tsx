@@ -21,6 +21,10 @@ export default async function ProductDetailPage({
     <ProductDetailClient
       productId={id}
       canManage={hasPermission(session.actor, "master_data:manage")}
+      canPrint={
+        hasPermission(session.actor, "document:print") ||
+        hasPermission(session.actor, "master_data:manage")
+      }
     />
   );
 }

@@ -1,5 +1,12 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
+import {
+  canAccessInboundTab,
+  canAccessInventoryTab,
+  canAccessOutboundTab,
+  canAccessUserActivityReport,
+} from "@/lib/navigation-access";
+import { forbiddenError } from "@/lib/errors";
 import { normalizePagination, buildPaginationMeta } from "@/server/db/utils";
 import {
   computeAvailableQty,
@@ -654,7 +661,11 @@ export async function getUserActivityReport(
   query: Partial<UserActivityReportQuery>,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "report:read" });
+  if (!canAccessUserActivityReport(actor.permissions)) {
+    throw forbiddenError(
+      "Anda tidak memiliki izin untuk mengakses laporan aktivitas pengguna.",
+    );
+  }
 
   const allowedWarehouseIds = resolveAllowedWarehouseIds(
     actor,
@@ -736,8 +747,9 @@ export async function getDashboardOperationalSummary(
   const queries: Array<Promise<void>> = [];
 
   if (
-    hasPermission(actor, "putaway:execute") ||
-    hasPermission(actor, "report:read")
+    canAccessInboundTab(actor.permissions, "putaway") &&
+    (hasPermission(actor, "putaway:execute") ||
+      hasPermission(actor, "report:read"))
   ) {
     queries.push(
       db.putawayTask
@@ -759,9 +771,10 @@ export async function getDashboardOperationalSummary(
   }
 
   if (
-    hasPermission(actor, "picking:execute") ||
-    hasPermission(actor, "do:manage") ||
-    hasPermission(actor, "report:read")
+    canAccessOutboundTab(actor.permissions, "picking") &&
+    (hasPermission(actor, "picking:execute") ||
+      hasPermission(actor, "do:manage") ||
+      hasPermission(actor, "report:read"))
   ) {
     queries.push(
       db.pickingTask
@@ -783,9 +796,10 @@ export async function getDashboardOperationalSummary(
   }
 
   if (
-    hasPermission(actor, "checking:verify") ||
-    hasPermission(actor, "packing:execute") ||
-    hasPermission(actor, "report:read")
+    canAccessOutboundTab(actor.permissions, "packing") &&
+    (hasPermission(actor, "checking:verify") ||
+      hasPermission(actor, "packing:execute") ||
+      hasPermission(actor, "report:read"))
   ) {
     queries.push(
       db.deliveryOrder
@@ -798,7 +812,7 @@ export async function getDashboardOperationalSummary(
         .then((count) => {
           tasks.push({
             key: "pendingCheckPack",
-            href: "/outbound/delivery-orders",
+            href: "/outbound/packing",
             count,
             tone: count > 0 ? "warning" : "default",
           });
@@ -807,8 +821,9 @@ export async function getDashboardOperationalSummary(
   }
 
   if (
-    hasPermission(actor, "dispatch:post") ||
-    hasPermission(actor, "report:read")
+    canAccessOutboundTab(actor.permissions, "shipments") &&
+    (hasPermission(actor, "dispatch:post") ||
+      hasPermission(actor, "report:read"))
   ) {
     queries.push(
       db.shipment
@@ -827,9 +842,10 @@ export async function getDashboardOperationalSummary(
   }
 
   if (
-    hasPermission(actor, "inventory.adjustment:approve") ||
-    hasPermission(actor, "inventory.adjustment:create") ||
-    hasPermission(actor, "report:read")
+    canAccessInventoryTab(actor.permissions, "adjustments") &&
+    (hasPermission(actor, "inventory.adjustment:approve") ||
+      hasPermission(actor, "inventory.adjustment:create") ||
+      hasPermission(actor, "report:read"))
   ) {
     queries.push(
       db.inventoryAdjustment
@@ -848,9 +864,10 @@ export async function getDashboardOperationalSummary(
   }
 
   if (
-    hasPermission(actor, "discrepancy:approve") ||
-    hasPermission(actor, "discrepancy:investigate") ||
-    hasPermission(actor, "report:read")
+    canAccessInboundTab(actor.permissions, "discrepancies") &&
+    (hasPermission(actor, "discrepancy:approve") ||
+      hasPermission(actor, "discrepancy:investigate") ||
+      hasPermission(actor, "report:read"))
   ) {
     queries.push(
       db.discrepancy
@@ -869,9 +886,10 @@ export async function getDashboardOperationalSummary(
   }
 
   if (
-    hasPermission(actor, "stock_count:execute") ||
-    hasPermission(actor, "stock_count:approve") ||
-    hasPermission(actor, "report:read")
+    canAccessInventoryTab(actor.permissions, "stock-counts") &&
+    (hasPermission(actor, "stock_count:execute") ||
+      hasPermission(actor, "stock_count:approve") ||
+      hasPermission(actor, "report:read"))
   ) {
     queries.push(
       db.stockCount
@@ -893,8 +911,9 @@ export async function getDashboardOperationalSummary(
   }
 
   if (
-    hasPermission(actor, "return:manage") ||
-    hasPermission(actor, "report:read")
+    canAccessInventoryTab(actor.permissions, "returns") &&
+    (hasPermission(actor, "return:manage") ||
+      hasPermission(actor, "report:read"))
   ) {
     queries.push(
       db.returnOrder

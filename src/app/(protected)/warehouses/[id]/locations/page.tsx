@@ -1,5 +1,6 @@
-import { requirePageSession } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
+import { canManageLocations } from "@/lib/navigation-access";
+import { requirePageSession } from "@/server/http/page";
 import { hasPermission } from "@/server/security/rbac";
 import { LocationsClient } from "./locations-client";
 
@@ -17,14 +18,12 @@ export default async function WarehouseLocationsPage({
   }
 
   const { id } = await params;
+  const canManage = canManageLocations(session.actor.permissions);
   return (
     <LocationsClient
       warehouseId={id}
-      canManage={hasPermission(session.actor, "warehouse:manage")}
-      canPrint={
-        hasPermission(session.actor, "document:print") ||
-        hasPermission(session.actor, "warehouse:manage")
-      }
+      canManage={canManage}
+      canPrint={hasPermission(session.actor, "document:print") || canManage}
     />
   );
 }

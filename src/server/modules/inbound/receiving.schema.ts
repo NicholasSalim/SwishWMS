@@ -41,11 +41,13 @@ export const recordReceivingItemSchema = z.object({
   goodBaseQty: z
     .number()
     .finite("Jumlah barang baik harus berupa angka valid.")
-    .nonnegative("Jumlah barang baik tidak boleh negatif."),
+    .nonnegative("Jumlah barang baik tidak boleh negatif.")
+    .max(999_999_999, "Jumlah barang baik terlalu besar."),
   quarantineBaseQty: z
     .number()
     .finite("Jumlah karantina/rusak harus berupa angka valid.")
     .nonnegative("Jumlah karantina/rusak tidak boleh negatif.")
+    .max(999_999_999, "Jumlah karantina/rusak terlalu besar.")
     .default(0),
   notes: z.string().trim().max(300).optional().nullable(),
 });
@@ -103,3 +105,13 @@ export const listDiscrepanciesQuerySchema = z.object({
 export type ListDiscrepanciesQuery = z.infer<
   typeof listDiscrepanciesQuerySchema
 >;
+
+export const reverseGrnSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Alasan pembalikan GRN minimal 3 karakter.")
+    .max(500, "Alasan pembalikan GRN maksimal 500 karakter."),
+});
+
+export type ReverseGrnInput = z.infer<typeof reverseGrnSchema>;

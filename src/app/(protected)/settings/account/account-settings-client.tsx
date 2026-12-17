@@ -46,7 +46,7 @@ export function AccountSettingsClient({
   const { submitting: loading, run: runPasswordSubmit } = useSubmitLock();
 
   const [sessions, setSessions] = useState<SessionItem[]>([]);
-  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [sessionsLoading, setSessionsLoading] = useState(!mustChangePassword);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const { busyKey: revokingId, runFor: runRevoke } = useKeyedSubmitLock();
 
@@ -81,10 +81,14 @@ export function AccountSettingsClient({
   );
 
   useEffect(() => {
+    if (mustChangePassword) {
+      setSessionsLoading(false);
+      return;
+    }
     const controller = new AbortController();
     void loadSessions(controller.signal);
     return () => controller.abort();
-  }, [loadSessions]);
+  }, [loadSessions, mustChangePassword]);
 
   async function handlePasswordSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

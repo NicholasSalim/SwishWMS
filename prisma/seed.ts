@@ -49,11 +49,13 @@ async function seedRbacAndDefaults() {
     });
     roleIdByCode.set(role.code, role.id);
 
+    const desiredPermissionIds: string[] = [];
     for (const permKey of roleDef.permissions) {
       const permissionId = permissionIdByKey.get(permKey);
       if (!permissionId) {
         throw new Error(`Unknown permission key in role seed: ${permKey}`);
       }
+      desiredPermissionIds.push(permissionId);
       await prisma.rolePermission.upsert({
         where: {
           roleId_permissionId: {
@@ -68,6 +70,13 @@ async function seedRbacAndDefaults() {
         update: {},
       });
     }
+
+    await prisma.rolePermission.deleteMany({
+      where: {
+        roleId: role.id,
+        permissionId: { notIn: desiredPermissionIds },
+      },
+    });
   }
 
   const defaultWarehouse = await prisma.warehouse.upsert({

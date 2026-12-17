@@ -58,18 +58,30 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
         }
         return json.employee;
       }),
-      fetch("/api/v1/admin/meta").then(
-        (res) =>
-          res.json() as Promise<{
-            roles?: OptionItem[];
-            warehouses?: OptionItem[];
-          }>,
-      ),
+      fetch("/api/v1/admin/meta").then(async (res) => {
+        const json = (await res.json()) as {
+          roles?: OptionItem[];
+          warehouses?: OptionItem[];
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          throw new Error(json.error?.message ?? messages.employees.loadError);
+        }
+        return json;
+      }),
     ])
       .then(([emp, meta]) => {
         if (!active) return;
         setRoles(meta.roles ?? []);
-        setWarehouses(meta.warehouses ?? []);
+        const activeWarehouses = meta.warehouses ?? [];
+        const activeWhIds = new Set(activeWarehouses.map((w) => w.id));
+        const mergedWarehouses = emp
+          ? [
+              ...activeWarehouses,
+              ...emp.warehouses.filter((w) => !activeWhIds.has(w.id)),
+            ]
+          : activeWarehouses;
+        setWarehouses(mergedWarehouses);
         if (emp) {
           setEmployeeCode(emp.employeeCode);
           setFullName(emp.fullName);
@@ -112,11 +124,15 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
               warehouseIds: selectedWarehouseIds,
             }),
           });
-          const json = (await res.json()) as { error?: { message?: string } };
+          const json = (await res.json()) as {
+            message?: string;
+            error?: { message?: string };
+          };
           if (!res.ok) {
             toast.error(json.error?.message ?? messages.employees.updateError);
             return false;
           }
+          toast.success(json.message ?? messages.toasts.employeeUpdated);
           router.push("/admin/employees");
           router.refresh();
           return true;

@@ -60,9 +60,11 @@ function formatTemplate(
 export function ProductDetailClient({
   productId,
   canManage,
+  canPrint,
 }: {
   productId: string;
   canManage: boolean;
+  canPrint: boolean;
 }) {
   const { messages } = useAppPreferences();
   const toast = useToast();
@@ -534,14 +536,16 @@ export function ProductDetailClient({
                           ) : null}
                         </div>
                         <div className="flex items-center gap-1">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handlePrintBarcodeLabel(bc)}
-                          >
-                            <Printer className="h-3.5 w-3.5" />
-                            <span>{messages.products.barcodePrintLabel}</span>
-                          </Button>
+                          {canPrint ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handlePrintBarcodeLabel(bc)}
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                              <span>{messages.products.barcodePrintLabel}</span>
+                            </Button>
+                          ) : null}
                           {canManage ? (
                             <Button
                               size="sm"

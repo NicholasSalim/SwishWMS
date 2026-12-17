@@ -308,12 +308,23 @@ describe("reports.service", () => {
       },
     } as unknown as PrismaClient;
 
+    const managerActor = makeActor({
+      permissions: new Set(["report:read", "stock_count:approve"]),
+    });
     const result = await getUserActivityReport(
-      actor,
+      managerActor,
       { dateFrom: "2026-12-07", dateTo: "2026-12-07" },
       db,
     );
     expect(result.rows).toHaveLength(1);
     expect(result.pagination.total).toBe(1);
+
+    await expect(
+      getUserActivityReport(
+        actor,
+        { dateFrom: "2026-12-07", dateTo: "2026-12-07" },
+        db,
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
   });
 });

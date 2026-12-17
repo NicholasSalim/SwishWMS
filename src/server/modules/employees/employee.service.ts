@@ -353,7 +353,7 @@ export async function createEmployee(
   const activationUrl = `${appUrl}/activate?token=${encodeURIComponent(rawToken)}`;
   await emailService.send({
     to: created.email,
-    subject: "SwishWMS — Aktivasi Akun Karyawan",
+    subject: "SwishWMS â€” Aktivasi Akun Karyawan",
     text: [
       `Halo ${created.fullName},`,
       "",
@@ -436,11 +436,19 @@ export async function updateEmployee(
     }
   }
   if (uniqueWarehouseIds) {
-    const count = await db.warehouse.count({
-      where: { id: { in: uniqueWarehouseIds }, isActive: true },
-    });
-    if (count !== uniqueWarehouseIds.length) {
-      throw validationError("Satu atau lebih gudang tidak valid.");
+    const existingWarehouseIds = new Set(
+      existing.warehouses.map((w) => w.warehouseId),
+    );
+    const newlyAddedWarehouseIds = uniqueWarehouseIds.filter(
+      (id) => !existingWarehouseIds.has(id),
+    );
+    if (newlyAddedWarehouseIds.length > 0) {
+      const activeCount = await db.warehouse.count({
+        where: { id: { in: newlyAddedWarehouseIds }, isActive: true },
+      });
+      if (activeCount !== newlyAddedWarehouseIds.length) {
+        throw validationError("Satu atau lebih gudang tidak valid.");
+      }
     }
   }
 
@@ -541,7 +549,7 @@ export async function updateEmployee(
   if (emailChanged && input.email) {
     await emailService.send({
       to: existing.email,
-      subject: "SwishWMS — Alamat Email Akun Anda Diperbarui",
+      subject: "SwishWMS â€” Alamat Email Akun Anda Diperbarui",
       text: [
         `Halo ${input.fullName ?? existing.fullName},`,
         "",
@@ -703,7 +711,7 @@ export async function reactivateEmployee(
   const activationUrl = `${appUrl}/activate?token=${encodeURIComponent(rawToken)}`;
   await emailService.send({
     to: target.email,
-    subject: "SwishWMS — Aktivasi Kembali Akun Karyawan",
+    subject: "SwishWMS â€” Aktivasi Kembali Akun Karyawan",
     text: [
       `Halo ${target.fullName},`,
       "",
@@ -787,7 +795,7 @@ export async function adminRecoverEmployee(
       where: { id: target.id },
       data: {
         passwordHash: null,
-        ...(emailChanged ? { pendingEmail: destinationEmail } : {}),
+        pendingEmail: emailChanged ? destinationEmail : null,
       },
     });
 
@@ -841,7 +849,7 @@ export async function adminRecoverEmployee(
 
   await emailService.send({
     to: destinationEmail,
-    subject: "SwishWMS — Pemulihan Akun Berbantuan Administrator",
+    subject: "SwishWMS â€” Pemulihan Akun Berbantuan Administrator",
     text: [
       `Halo ${target.fullName},`,
       "",
@@ -854,7 +862,7 @@ export async function adminRecoverEmployee(
   if (emailChanged) {
     await emailService.send({
       to: target.email,
-      subject: "SwishWMS — Email Pemulihan Diperbarui oleh Administrator",
+      subject: "SwishWMS â€” Email Pemulihan Diperbarui oleh Administrator",
       text: [
         `Halo ${target.fullName},`,
         "",

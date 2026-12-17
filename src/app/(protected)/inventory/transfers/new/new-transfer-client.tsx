@@ -12,10 +12,8 @@ import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
-import {
-  STOCK_STATUS_VALUES,
-  type StockStatusValue,
-} from "@/server/modules/inventory/inventory.schema";
+import { TRANSFERABLE_STOCK_STATUS_VALUES } from "@/server/modules/inventory-control/inventory-control.schema";
+import { type StockStatusValue } from "@/server/modules/inventory/inventory.schema";
 
 interface LineDraft {
   key: number;
@@ -277,7 +275,7 @@ export function NewTransferClient({
                       }
                       className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
                     >
-                      {STOCK_STATUS_VALUES.map((st) => (
+                      {TRANSFERABLE_STOCK_STATUS_VALUES.map((st) => (
                         <option key={st} value={st}>
                           {messages.inventory.statusLabels[st]}
                         </option>
@@ -301,7 +299,7 @@ export function NewTransferClient({
                       }
                       className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
                     >
-                      {STOCK_STATUS_VALUES.map((st) => (
+                      {TRANSFERABLE_STOCK_STATUS_VALUES.map((st) => (
                         <option key={st} value={st}>
                           {messages.inventory.statusLabels[st]}
                         </option>

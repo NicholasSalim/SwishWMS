@@ -23,6 +23,7 @@ export default async function InboundDeliveriesPage() {
     <DeliveriesClient
       warehouses={warehouses}
       canManage={hasPermission(session.actor, "inbound_delivery:manage")}
+      canExecuteReceiving={hasPermission(session.actor, "receiving:execute")}
     />
   );
 }

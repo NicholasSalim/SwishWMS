@@ -5,6 +5,7 @@ import { buildPaginationMeta, isUniqueConstraintError, normalizePagination } fro
 import type { RequestMeta } from "@/server/http/route";
 import { writeAuditLog } from "@/server/security/audit";
 import {
+  assertAnyPermission,
   assertAuthorized,
   type AuthenticatedActor,
 } from "@/server/security/rbac";
@@ -113,7 +114,11 @@ export async function listPartners(
   query: Partial<ListPartnersQuery>,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "master_data:read" });
+  assertAnyPermission(
+    actor,
+    ["partner:read", "master_data:manage"],
+    "Anda tidak memiliki izin untuk melihat data pemasok atau pelanggan.",
+  );
 
   const { page, pageSize } = normalizePagination(query);
 
@@ -160,7 +165,11 @@ export async function getPartnerById(
   partnerId: string,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "master_data:read" });
+  assertAnyPermission(
+    actor,
+    ["partner:read", "master_data:manage"],
+    "Anda tidak memiliki izin untuk melihat data pemasok atau pelanggan.",
+  );
   const row = await getDelegate(db, kind).findUnique({
     where: { id: partnerId },
   });

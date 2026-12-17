@@ -3,6 +3,7 @@ import {
   assertSameOrigin,
   extractRequestMeta,
   handleApiRoute,
+  localizedJson,
   parseJsonBody,
   parseRouteId,
   requireSession,
@@ -50,6 +51,6 @@ export async function PATCH(
       input,
       meta,
     );
-    return NextResponse.json(result, { status: 200 });
+    return localizedJson(result, { status: 200 });
   });
 }

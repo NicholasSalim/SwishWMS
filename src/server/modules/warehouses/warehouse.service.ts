@@ -46,6 +46,23 @@ function assertWarehouseReadAccess(
   }
 }
 
+function assertLocationManageAccess(
+  actor: AuthenticatedActor,
+  warehouseId: string,
+) {
+  if (hasPermission(actor, "warehouse:manage")) {
+    return;
+  }
+  if (!hasPermission(actor, "location:manage")) {
+    throw forbiddenError(
+      "Anda tidak memiliki izin untuk mengelola lokasi gudang.",
+    );
+  }
+  if (!actor.warehouseIds.has(warehouseId)) {
+    throw forbiddenError("Anda tidak memiliki akses ke gudang ini.");
+  }
+}
+
 export async function listWarehouses(
   actor: AuthenticatedActor,
   query: Partial<ListWarehousesQuery>,
@@ -309,6 +326,129 @@ export async function setWarehouseActive(
     };
   }
 
+  if (!input.isActive) {
+    const [
+      activeLocations,
+      activeStock,
+      openPo,
+      openSo,
+      openDelivery,
+      openDo,
+      openPutaway,
+      openPicking,
+      openTransfer,
+      openStockCount,
+      openReturn,
+      openAdjustment,
+    ] = await Promise.all([
+      db.location.count({ where: { warehouseId, isActive: true } }),
+      db.inventoryBalance.findFirst({
+        where: {
+          warehouseId,
+          OR: [{ qtyOnHand: { gt: 0 } }, { qtyReserved: { gt: 0 } }],
+        },
+        select: { id: true },
+      }),
+      db.purchaseOrder.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["DRAFT", "APPROVED", "PARTIALLY_RECEIVED"] },
+        },
+        select: { id: true },
+      }),
+      db.salesOrder.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["DRAFT", "APPROVED", "PARTIALLY_FULFILLED"] },
+        },
+        select: { id: true },
+      }),
+      db.inboundDelivery.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["SCHEDULED", "ARRIVED", "RECEIVING"] },
+        },
+        select: { id: true },
+      }),
+      db.deliveryOrder.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["OPEN", "PICKING", "PICKED", "CHECKING", "PACKED"] },
+        },
+        select: { id: true },
+      }),
+      db.putawayTask.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["PENDING", "IN_PROGRESS"] },
+        },
+        select: { id: true },
+      }),
+      db.pickingTask.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["PENDING", "IN_PROGRESS"] },
+        },
+        select: { id: true },
+      }),
+      db.internalTransfer.findFirst({
+        where: {
+          OR: [{ fromWarehouseId: warehouseId }, { toWarehouseId: warehouseId }],
+          status: { in: ["DRAFT", "IN_TRANSIT"] },
+        },
+        select: { id: true },
+      }),
+      db.stockCount.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["DRAFT", "IN_PROGRESS", "PENDING_REVIEW"] },
+        },
+        select: { id: true },
+      }),
+      db.returnOrder.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["REGISTERED", "INSPECTED"] },
+        },
+        select: { id: true },
+      }),
+      db.inventoryAdjustment.findFirst({
+        where: {
+          warehouseId,
+          status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED"] },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (activeStock) {
+      throw validationError(
+        "Gudang tidak dapat dinonaktifkan karena masih memiliki saldo stok aktif.",
+      );
+    }
+    if (
+      openPo ||
+      openSo ||
+      openDelivery ||
+      openDo ||
+      openPutaway ||
+      openPicking ||
+      openTransfer ||
+      openStockCount ||
+      openReturn ||
+      openAdjustment
+    ) {
+      throw validationError(
+        "Gudang tidak dapat dinonaktifkan karena masih memiliki dokumen atau tugas operasional yang aktif.",
+      );
+    }
+    if (activeLocations > 0) {
+      throw validationError(
+        "Nonaktifkan seluruh lokasi aktif di gudang ini terlebih dahulu.",
+      );
+    }
+  }
+
   await db.$transaction(async (tx) => {
     await tx.warehouse.update({
       where: { id: warehouseId },
@@ -523,7 +663,7 @@ export async function createLocation(
   meta: RequestMeta,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "warehouse:manage" });
+  assertLocationManageAccess(actor, warehouseId);
 
   const warehouse = await db.warehouse.findUnique({
     where: { id: warehouseId },
@@ -621,7 +761,7 @@ export async function updateLocation(
   meta: RequestMeta,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "warehouse:manage" });
+  assertLocationManageAccess(actor, warehouseId);
 
   const existing = await db.location.findFirst({
     where: { id: locationId, warehouseId },
@@ -707,11 +847,12 @@ export async function setLocationActive(
   meta: RequestMeta,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "warehouse:manage" });
+  assertLocationManageAccess(actor, warehouseId);
 
   const existing = await db.location.findFirst({
     where: { id: locationId, warehouseId },
     include: {
+      warehouse: { select: { id: true, isActive: true } },
       parent: { select: { id: true, isActive: true } },
       _count: {
         select: {
@@ -732,6 +873,12 @@ export async function setLocationActive(
     };
   }
 
+  if (input.isActive && !existing.warehouse.isActive) {
+    throw validationError(
+      "Aktifkan gudang terlebih dahulu sebelum mengaktifkan lokasi.",
+    );
+  }
+
   if (input.isActive && existing.parent && !existing.parent.isActive) {
     throw validationError("Aktifkan lokasi induk terlebih dahulu.");
   }
@@ -740,6 +887,112 @@ export async function setLocationActive(
     throw validationError(
       "Nonaktifkan seluruh lokasi anak yang aktif terlebih dahulu.",
     );
+  }
+
+  if (!input.isActive) {
+    const [
+      activeStock,
+      openPutaway,
+      openPicking,
+      openTransferItem,
+      openStockCountItem,
+      openReceiving,
+      openDo,
+      openReturn,
+      openAdjustmentItem,
+    ] = await Promise.all([
+      db.inventoryBalance.findFirst({
+        where: {
+          locationId,
+          OR: [{ qtyOnHand: { gt: 0 } }, { qtyReserved: { gt: 0 } }],
+        },
+        select: { id: true },
+      }),
+      db.putawayTask.findFirst({
+        where: {
+          OR: [{ fromLocationId: locationId }, { toLocationId: locationId }],
+          status: { in: ["PENDING", "IN_PROGRESS"] },
+        },
+        select: { id: true },
+      }),
+      db.pickingTask.findFirst({
+        where: {
+          OR: [{ fromLocationId: locationId }, { toLocationId: locationId }],
+          status: { in: ["PENDING", "IN_PROGRESS"] },
+        },
+        select: { id: true },
+      }),
+      db.internalTransferItem.findFirst({
+        where: {
+          OR: [{ fromLocationId: locationId }, { toLocationId: locationId }],
+          transfer: { status: { in: ["DRAFT", "IN_TRANSIT"] } },
+        },
+        select: { id: true },
+      }),
+      db.stockCountItem.findFirst({
+        where: {
+          locationId,
+          stockCount: { status: { in: ["DRAFT", "IN_PROGRESS", "PENDING_REVIEW"] } },
+        },
+        select: { id: true },
+      }),
+      db.receiving.findFirst({
+        where: {
+          OR: [
+            { receivingLocationId: locationId },
+            { quarantineLocationId: locationId },
+          ],
+          status: "IN_PROGRESS",
+        },
+        select: { id: true },
+      }),
+      db.deliveryOrder.findFirst({
+        where: {
+          stagingLocationId: locationId,
+          status: { in: ["OPEN", "PICKING", "PICKED", "CHECKING", "PACKED"] },
+        },
+        select: { id: true },
+      }),
+      db.returnOrder.findFirst({
+        where: {
+          status: { in: ["REGISTERED", "INSPECTED"] },
+          OR: [
+            { receivingLocationId: locationId },
+            { items: { some: { targetLocationId: locationId } } },
+          ],
+        },
+        select: { id: true },
+      }),
+      db.inventoryAdjustmentItem.findFirst({
+        where: {
+          locationId,
+          adjustment: {
+            status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED"] },
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (activeStock) {
+      throw validationError(
+        "Lokasi tidak dapat dinonaktifkan karena masih memiliki saldo stok aktif.",
+      );
+    }
+    if (
+      openPutaway ||
+      openPicking ||
+      openTransferItem ||
+      openStockCountItem ||
+      openReceiving ||
+      openDo ||
+      openReturn ||
+      openAdjustmentItem
+    ) {
+      throw validationError(
+        "Lokasi tidak dapat dinonaktifkan karena masih digunakan oleh tugas atau dokumen operasional yang aktif.",
+      );
+    }
   }
 
   await db.$transaction(async (tx) => {

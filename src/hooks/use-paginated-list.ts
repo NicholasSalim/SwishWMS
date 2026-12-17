@@ -45,6 +45,9 @@ export function usePaginatedList<TRow>({
   const [error, setError] = useState<string | null>(null);
 
   const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const authStoppedRef = useRef(false);
+  const rateLimitUntilRef = useRef(0);
   const fallbackErrorRef = useRef(fallbackError);
   fallbackErrorRef.current = fallbackError;
   const networkErrorRef = useRef(networkError);
@@ -66,7 +69,11 @@ export function usePaginatedList<TRow>({
   const prevFilterKeyRef = useRef(filterKey);
 
   const load = useCallback(
-    async (targetPage: number, signal?: AbortSignal, silent = false) => {
+    async (targetPage: number, silent = false) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       const seq = ++requestSeqRef.current;
       if (!silent) {
         setLoading(true);
@@ -78,13 +85,41 @@ export function usePaginatedList<TRow>({
         params.set("pageSize", String(pageSize));
         const res = await fetch(`${endpoint}?${params.toString()}`, {
           cache: "no-store",
-          signal,
+          signal: controller.signal,
         });
-        const payload = (await res.json()) as Record<string, unknown> & {
+        const payload = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        > & {
           pagination?: PaginationMeta;
           error?: { message?: string };
         };
-        if (signal?.aborted || seq !== requestSeqRef.current) return;
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+        if (res.status === 401) {
+          authStoppedRef.current = true;
+          setRows([]);
+          if (typeof window !== "undefined") {
+            window.location.assign("/login");
+          }
+          return;
+        }
+        if (res.status === 403) {
+          setRows([]);
+          setError(payload.error?.message ?? fallbackErrorRef.current);
+          return;
+        }
+        if (res.status === 429) {
+          const retryAfterSec = Number(res.headers.get("Retry-After"));
+          const backoffMs =
+            Number.isFinite(retryAfterSec) && retryAfterSec > 0
+              ? Math.min(Math.max(retryAfterSec * 1000, 10_000), 120_000)
+              : 30_000;
+          rateLimitUntilRef.current = Date.now() + backoffMs;
+          if (!silent) {
+            setError(payload.error?.message ?? fallbackErrorRef.current);
+          }
+          return;
+        }
         if (!res.ok) {
           if (!silent) {
             setError(payload.error?.message ?? fallbackErrorRef.current);
@@ -106,7 +141,7 @@ export function usePaginatedList<TRow>({
         if (seq !== requestSeqRef.current) return;
         if (!silent) setError(networkErrorRef.current);
       } finally {
-        if (!silent && !signal?.aborted && seq === requestSeqRef.current) {
+        if (!controller.signal.aborted && seq === requestSeqRef.current) {
           setLoading(false);
         }
       }
@@ -122,19 +157,26 @@ export function usePaginatedList<TRow>({
         return;
       }
     }
-    const controller = new AbortController();
-    void load(page, controller.signal);
-    return () => controller.abort();
+    void load(page, false);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [page, filterKey, load]);
 
   const reload = useCallback(
-    (silent = false) => load(page, undefined, silent),
+    (silent = false) => load(page, silent),
     [load, page],
   );
 
-  useAutoRefresh(() => {
-    if (autoRefresh) return load(page, undefined, true);
-  });
+  useAutoRefresh(
+    () => {
+      if (authStoppedRef.current || Date.now() < rateLimitUntilRef.current) {
+        return;
+      }
+      return load(page, true);
+    },
+    { enabled: autoRefresh },
+  );
 
   return {
     rows,

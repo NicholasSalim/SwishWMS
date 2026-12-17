@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import { BarcodeScannerInput } from "@/components/barcode/barcode-scanner-input";
 import { createCode128SvgElement } from "@/components/barcode/barcode-svg";
+import { useActorPermissions } from "@/components/providers/actor-permissions";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { canAccessOutboundTab } from "@/lib/navigation-access";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,6 +89,9 @@ export function PackingStationClient({
 }: PackingStationProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
+  const permissions = useActorPermissions();
+  const canReadSo = canAccessOutboundTab(permissions, "so");
+  const canReadShipments = canAccessOutboundTab(permissions, "shipments");
   const confirm = useConfirm();
   const toast = useToast();
   const { submitting: busy, run: runLock } = useSubmitLock();
@@ -421,12 +426,18 @@ export function PackingStationClient({
           </div>
           <p className="text-sm text-muted-foreground">
             SO:{" "}
-            <Link
-              href={`/outbound/sales-orders/${d.salesOrder.id}`}
-              className="font-mono text-foreground hover:underline"
-            >
-              {d.salesOrder.code}
-            </Link>{" "}
+            {canReadSo ? (
+              <Link
+                href={`/outbound/sales-orders/${d.salesOrder.id}`}
+                className="font-mono text-foreground hover:underline"
+              >
+                {d.salesOrder.code}
+              </Link>
+            ) : (
+              <span className="font-mono text-foreground">
+                {d.salesOrder.code}
+              </span>
+            )}{" "}
             · {d.salesOrder.customer.name} · Staging:{" "}
             <span className="font-mono">{d.stagingLocation.code}</span>
           </p>
@@ -451,7 +462,7 @@ export function PackingStationClient({
             </Link>
           ) : null}
 
-          {d.shipment ? (
+          {d.shipment && canReadShipments ? (
             <Link
               href={`/outbound/shipments/${d.shipment.id}`}
               className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-3.5 text-sm font-medium hover:bg-accent"
