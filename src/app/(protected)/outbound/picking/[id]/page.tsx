@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { parseRouteId } from "@/server/http/route";
 import { getPickingTaskById } from "@/server/modules/outbound/picking.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -18,9 +18,11 @@ export default async function PickingTaskDetailPage({
     task = await getPickingTaskById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Tugas picking tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error ? err.message : "Tugas picking tidak ditemukan."
+        }
+      />
     );
   }
 

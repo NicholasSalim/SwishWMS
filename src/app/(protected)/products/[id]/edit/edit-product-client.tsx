@@ -122,11 +122,15 @@ export function EditProductClient({ productId }: { productId: string }) {
               description: description.trim() || null,
             }),
           });
-          const json = (await res.json()) as { error?: { message?: string } };
+          const json = (await res.json()) as {
+            message?: string;
+            error?: { message?: string };
+          };
           if (!res.ok) {
             toast.error(json.error?.message ?? messages.products.updateError);
             return false;
           }
+          toast.success(json.message ?? messages.toasts.productUpdated);
           router.push("/products");
           router.refresh();
           return true;

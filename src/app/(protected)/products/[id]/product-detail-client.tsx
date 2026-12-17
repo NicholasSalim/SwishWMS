@@ -8,7 +8,6 @@ import {
   createCode128SvgElement,
 } from "@/components/barcode/barcode-svg";
 import { useAppPreferences } from "@/components/providers/app-preferences";
-import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -74,7 +73,6 @@ export function ProductDetailClient({
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // UoM conversion form
   const [uomCode, setUomCode] = useState("");
@@ -130,7 +128,6 @@ export function ProductDetailClient({
   async function handleAddUom(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await runSaveUom(async (idempotencyKey) => {
-      setNotice(null);
       try {
         const res = await fetch(`/api/v1/products/${productId}/uoms`, {
           method: "POST",
@@ -153,7 +150,7 @@ export function ProductDetailClient({
         }
         setUomCode("");
         setConversionFactor("");
-        setNotice(json.message ?? "");
+        if (json.message) toast.success(json.message);
         await loadProduct();
         return true;
       } catch {
@@ -174,7 +171,6 @@ export function ProductDetailClient({
       return;
     }
     await runDelete(`uom:${conv.id}`, async () => {
-      setNotice(null);
       try {
         const res = await fetch(
           `/api/v1/products/${productId}/uoms/${conv.id}`,
@@ -188,7 +184,7 @@ export function ProductDetailClient({
           toast.error(json.error?.message ?? messages.products.updateError);
           return;
         }
-        setNotice(json.message ?? "");
+        if (json.message) toast.success(json.message);
         await loadProduct();
       } catch {
         toast.error(messages.common.networkError);
@@ -199,7 +195,6 @@ export function ProductDetailClient({
   async function handleAddBarcode(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await runSaveBarcode(async (idempotencyKey) => {
-      setNotice(null);
       try {
         const res = await fetch(`/api/v1/products/${productId}/barcodes`, {
           method: "POST",
@@ -224,7 +219,7 @@ export function ProductDetailClient({
         }
         setBarcodeCode("");
         setBarcodePrimary(false);
-        setNotice(json.message ?? "");
+        if (json.message) toast.success(json.message);
         await loadProduct();
         return true;
       } catch {
@@ -236,7 +231,6 @@ export function ProductDetailClient({
 
   async function handleGenerateInternalBarcode() {
     await runGenerateBarcode(async (idempotencyKey) => {
-      setNotice(null);
       try {
         const res = await fetch(
           `/api/v1/products/${productId}/barcodes/generate`,
@@ -260,7 +254,7 @@ export function ProductDetailClient({
           toast.error(json.error?.message ?? messages.products.updateError);
           return false;
         }
-        setNotice(json.message ?? "");
+        if (json.message) toast.success(json.message);
         await loadProduct();
         return true;
       } catch {
@@ -281,7 +275,6 @@ export function ProductDetailClient({
       return;
     }
     await runDelete(`bc:${bc.id}`, async () => {
-      setNotice(null);
       try {
         const res = await fetch(
           `/api/v1/products/${productId}/barcodes/${bc.id}`,
@@ -295,7 +288,7 @@ export function ProductDetailClient({
           toast.error(json.error?.message ?? messages.products.updateError);
           return;
         }
-        setNotice(json.message ?? "");
+        if (json.message) toast.success(json.message);
         await loadProduct();
       } catch {
         toast.error(messages.common.networkError);
@@ -388,7 +381,6 @@ export function ProductDetailClient({
         ) : null}
       </div>
 
-      {notice ? <Alert variant="success">{notice}</Alert> : null}
 
       {loading ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

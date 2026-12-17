@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { parseRouteId } from "@/server/http/route";
 import { getPutawayTaskById } from "@/server/modules/inbound/putaway.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -18,9 +18,11 @@ export default async function PutawayDetailPage({
     task = await getPutawayTaskById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Tugas putaway tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error ? err.message : "Tugas putaway tidak ditemukan."
+        }
+      />
     );
   }
 

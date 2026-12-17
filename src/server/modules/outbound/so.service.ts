@@ -67,6 +67,51 @@ async function lockSalesOrderRow(
  * updatedAt, then location code) for all unreserved remainders of a Sales Order's items.
  * Locks candidate balance rows deterministically inside the transaction to prevent races.
  */
+async function getInFlightPickedBySoItem(
+  dbOrTx: Pick<PrismaClient, "deliveryOrderItem"> | Prisma.TransactionClient,
+  soItemIds: string[],
+): Promise<Map<string, number>> {
+  const inFlightPickedBySoItem = new Map<string, number>();
+  if (
+    soItemIds.length === 0 ||
+    !("deliveryOrderItem" in dbOrTx) ||
+    !dbOrTx.deliveryOrderItem ||
+    typeof dbOrTx.deliveryOrderItem.findMany !== "function"
+  ) {
+    return inFlightPickedBySoItem;
+  }
+
+  const activeDoItems = await dbOrTx.deliveryOrderItem.findMany({
+    where: {
+      salesOrderItemId: { in: soItemIds },
+      deliveryOrder: { status: { not: "CANCELLED" } },
+    },
+    select: {
+      salesOrderItemId: true,
+      pickedBaseQty: true,
+      dispatchedBaseQty: true,
+    },
+  });
+  for (const di of activeDoItems) {
+    const inFlight = roundQty(
+      Math.max(
+        0,
+        decimalToNumber(di.pickedBaseQty) -
+          decimalToNumber(di.dispatchedBaseQty),
+      ),
+    );
+    if (inFlight > 0) {
+      inFlightPickedBySoItem.set(
+        di.salesOrderItemId,
+        roundQty(
+          (inFlightPickedBySoItem.get(di.salesOrderItemId) ?? 0) + inFlight,
+        ),
+      );
+    }
+  }
+  return inFlightPickedBySoItem;
+}
+
 async function allocateAndReserveOrderItems(
   tx: Prisma.TransactionClient,
   params: {
@@ -155,41 +200,10 @@ async function allocateAndReserveOrderItems(
 
   // Account for in-flight picked-but-not-yet-dispatched quantities on active Delivery Orders
   // so picking (which frees SalesOrderItem.reservedBaseQty) cannot be re-reserved or over-dispatched.
-  const inFlightPickedBySoItem = new Map<string, number>();
-  const soItemIds = params.items.map((i) => i.id);
-  if (
-    soItemIds.length > 0 &&
-    "deliveryOrderItem" in tx &&
-    tx.deliveryOrderItem &&
-    typeof tx.deliveryOrderItem.findMany === "function"
-  ) {
-    const activeDoItems = await tx.deliveryOrderItem.findMany({
-      where: {
-        salesOrderItemId: { in: soItemIds },
-        deliveryOrder: { status: { not: "CANCELLED" } },
-      },
-      select: {
-        salesOrderItemId: true,
-        pickedBaseQty: true,
-        dispatchedBaseQty: true,
-      },
-    });
-    for (const di of activeDoItems) {
-      const inFlight = roundQty(
-        Math.max(
-          0,
-          decimalToNumber(di.pickedBaseQty) -
-            decimalToNumber(di.dispatchedBaseQty),
-        ),
-      );
-      if (inFlight > 0) {
-        inFlightPickedBySoItem.set(
-          di.salesOrderItemId,
-          roundQty((inFlightPickedBySoItem.get(di.salesOrderItemId) ?? 0) + inFlight),
-        );
-      }
-    }
-  }
+  const inFlightPickedBySoItem = await getInFlightPickedBySoItem(
+    tx,
+    params.items.map((i) => i.id),
+  );
 
   for (const item of params.items) {
     const ordered = decimalToNumber(item.orderedBaseQty);
@@ -436,37 +450,39 @@ export async function getSalesOrderById(
   const itemIds = so.items.map((i) => i.id);
 
   // Compute live available stock in STORAGE locations for each product in this warehouse
-  const [storageBalances, reservations] = await Promise.all([
-    productIds.length > 0
-      ? db.inventoryBalance.findMany({
-          where: {
-            warehouseId: so.warehouseId,
-            productId: { in: productIds },
-            status: "AVAILABLE",
-            qtyOnHand: { gt: 0 },
-            location: { isActive: true, type: "STORAGE" },
-          },
-          select: {
-            productId: true,
-            qtyOnHand: true,
-            qtyReserved: true,
-          },
-        })
-      : [],
-    itemIds.length > 0
-      ? db.inventoryReservation.findMany({
-          where: {
-            referenceType: "SALES_ORDER_ITEM",
-            referenceId: { in: itemIds },
-          },
-          orderBy: [{ status: "asc" }, { createdAt: "asc" }],
-          include: {
-            location: { select: { id: true, code: true, name: true, type: true } },
-            product: { select: { id: true, sku: true, name: true, baseUom: true } },
-          },
-        })
-      : [],
-  ]);
+  const [storageBalances, reservations, inFlightPickedBySoItem] =
+    await Promise.all([
+      productIds.length > 0
+        ? db.inventoryBalance.findMany({
+            where: {
+              warehouseId: so.warehouseId,
+              productId: { in: productIds },
+              status: "AVAILABLE",
+              qtyOnHand: { gt: 0 },
+              location: { isActive: true, type: "STORAGE" },
+            },
+            select: {
+              productId: true,
+              qtyOnHand: true,
+              qtyReserved: true,
+            },
+          })
+        : [],
+      itemIds.length > 0
+        ? db.inventoryReservation.findMany({
+            where: {
+              referenceType: "SALES_ORDER_ITEM",
+              referenceId: { in: itemIds },
+            },
+            orderBy: [{ status: "asc" }, { createdAt: "asc" }],
+            include: {
+              location: { select: { id: true, code: true, name: true, type: true } },
+              product: { select: { id: true, sku: true, name: true, baseUom: true } },
+            },
+          })
+        : [],
+      getInFlightPickedBySoItem(db, itemIds),
+    ]);
 
   const availableByProduct = new Map<string, number>();
   for (const bal of storageBalances) {
@@ -499,8 +515,15 @@ export async function getSalesOrderById(
       const orderedBaseQty = decimalToNumber(item.orderedBaseQty);
       const reservedBaseQty = decimalToNumber(item.reservedBaseQty);
       const dispatchedBaseQty = decimalToNumber(item.dispatchedBaseQty);
+      const inFlightPickedBaseQty = inFlightPickedBySoItem.get(item.id) ?? 0;
       const unreservedBaseQty = roundQty(
-        Math.max(0, orderedBaseQty - dispatchedBaseQty - reservedBaseQty),
+        Math.max(
+          0,
+          orderedBaseQty -
+            dispatchedBaseQty -
+            reservedBaseQty -
+            inFlightPickedBaseQty,
+        ),
       );
       return {
         id: item.id,
@@ -998,11 +1021,16 @@ export async function reserveSalesOrderStock(
     );
   }
 
+  const existingInFlight = await getInFlightPickedBySoItem(
+    db,
+    existing.items.map((i) => i.id),
+  );
   const hasRemaining = existing.items.some((item) => {
     const rem = roundQty(
       decimalToNumber(item.orderedBaseQty) -
         decimalToNumber(item.dispatchedBaseQty) -
-        decimalToNumber(item.reservedBaseQty),
+        decimalToNumber(item.reservedBaseQty) -
+        (existingInFlight.get(item.id) ?? 0),
     );
     return rem > 0;
   });
@@ -1042,11 +1070,16 @@ export async function reserveSalesOrderStock(
       );
     }
 
+    const lockedInFlight = await getInFlightPickedBySoItem(
+      tx,
+      lockedSo.items.map((i) => i.id),
+    );
     const stillHasRemaining = lockedSo.items.some((item) => {
       const rem = roundQty(
         decimalToNumber(item.orderedBaseQty) -
           decimalToNumber(item.dispatchedBaseQty) -
-          decimalToNumber(item.reservedBaseQty),
+          decimalToNumber(item.reservedBaseQty) -
+          (lockedInFlight.get(item.id) ?? 0),
       );
       return rem > 0;
     });

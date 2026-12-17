@@ -48,8 +48,10 @@ export function EmployeeActionsMenu({
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const showEdit = canUpdate;
-  const showRecover = canRecover && status !== "DEACTIVATED";
-  const showRevoke = canRevokeSessions && activeSessionsCount > 0;
+  const showRecover =
+    canRecover && status !== "DEACTIVATED" && !isCurrentUser;
+  const showRevoke =
+    canRevokeSessions && activeSessionsCount > 0 && !isCurrentUser;
   const showReactivate = canDeactivate && status === "DEACTIVATED";
   const showDeactivate =
     canDeactivate && status !== "DEACTIVATED" && !isCurrentUser;

@@ -19,43 +19,51 @@ export default async function NewReturnPage() {
   }
 
   const assignedIds = Array.from(session.actor.warehouseIds);
-  const [warehouses, locations, products, salesOrders] = await Promise.all([
-    assignedIds.length > 0
-      ? prisma.warehouse.findMany({
-          where: { id: { in: assignedIds }, isActive: true },
-          orderBy: { code: "asc" },
-          select: { id: true, code: true, name: true },
-        })
-      : Promise.resolve([]),
-    assignedIds.length > 0
-      ? prisma.location.findMany({
-          where: { warehouseId: { in: assignedIds }, isActive: true },
-          orderBy: { code: "asc" },
-          select: { id: true, warehouseId: true, code: true, name: true, type: true },
-        })
-      : Promise.resolve([]),
-    prisma.product.findMany({
-      where: { isActive: true },
-      orderBy: { sku: "asc" },
-      select: { id: true, sku: true, name: true, baseUom: true },
-    }),
-    assignedIds.length > 0
-      ? prisma.salesOrder.findMany({
-          where: {
-            warehouseId: { in: assignedIds },
-            status: { in: ["PARTIALLY_FULFILLED", "FULFILLED"] },
-          },
-          orderBy: { createdAt: "desc" },
-          take: 50,
-          select: {
-            id: true,
-            code: true,
-            warehouseId: true,
-            customer: { select: { id: true, name: true } },
-          },
-        })
-      : Promise.resolve([]),
-  ]);
+  const [warehouses, locations, products, salesOrders, suppliers] =
+    await Promise.all([
+      assignedIds.length > 0
+        ? prisma.warehouse.findMany({
+            where: { id: { in: assignedIds }, isActive: true },
+            orderBy: { code: "asc" },
+            select: { id: true, code: true, name: true },
+          })
+        : Promise.resolve([]),
+      assignedIds.length > 0
+        ? prisma.location.findMany({
+            where: { warehouseId: { in: assignedIds }, isActive: true },
+            orderBy: { code: "asc" },
+            select: { id: true, warehouseId: true, code: true, name: true, type: true },
+          })
+        : Promise.resolve([]),
+      prisma.product.findMany({
+        where: { isActive: true },
+        orderBy: { sku: "asc" },
+        select: { id: true, sku: true, name: true, baseUom: true },
+      }),
+      assignedIds.length > 0
+        ? prisma.salesOrder.findMany({
+            where: {
+              warehouseId: { in: assignedIds },
+              status: { in: ["PARTIALLY_FULFILLED", "FULFILLED"] },
+            },
+            orderBy: { createdAt: "desc" },
+            take: 50,
+            select: {
+              id: true,
+              code: true,
+              warehouseId: true,
+              customer: { select: { id: true, name: true } },
+            },
+          })
+        : Promise.resolve([]),
+      canCreateSupplier
+        ? prisma.supplier.findMany({
+            where: { isActive: true },
+            orderBy: { name: "asc" },
+            select: { id: true, code: true, name: true },
+          })
+        : Promise.resolve([]),
+    ]);
 
   return (
     <NewReturnClient
@@ -63,6 +71,7 @@ export default async function NewReturnPage() {
       locations={locations}
       products={products}
       salesOrders={salesOrders}
+      suppliers={suppliers}
       canCreateSupplierReturn={canCreateSupplier}
     />
   );

@@ -37,7 +37,11 @@ import {
 
 
 function assertCanReadStockCounts(actor: AuthenticatedActor) {
-  assertAnyPermission(actor, ["inventory:read", "stock_count:execute", "stock_count:approve"], "Anda tidak memiliki izin untuk melihat stock opname.");
+  assertAnyPermission(
+    actor,
+    ["stock_count:execute", "stock_count:approve", "report:read"],
+    "Anda tidak memiliki izin untuk melihat stock opname.",
+  );
 }
 
 async function lockStockCountRow(tx: Prisma.TransactionClient, id: string) {
@@ -782,5 +786,60 @@ export async function approveStockCount(
     );
 
     return { stockCount: completed, generatedAdjustment };
+  });
+}
+
+export async function cancelStockCount(
+  actor: AuthenticatedActor,
+  id: string,
+  meta: RequestMeta,
+  db: PrismaClient = defaultPrisma,
+) {
+  assertAnyPermission(
+    actor,
+    ["stock_count:execute", "stock_count:approve"],
+    "Anda tidak memiliki izin untuk membatalkan sesi stock opname.",
+  );
+
+  return db.$transaction(async (tx) => {
+    await lockStockCountRow(tx, id);
+    const count = await tx.stockCount.findUnique({
+      where: { id },
+      select: { id: true, code: true, warehouseId: true, status: true },
+    });
+    if (!count) {
+      throw notFoundError("Sesi stock opname tidak ditemukan.");
+    }
+    if (!hasWarehouseAccess(actor, count.warehouseId)) {
+      throw forbiddenError("Anda tidak memiliki akses ke gudang stock opname ini.");
+    }
+    if (count.status !== "DRAFT" && count.status !== "IN_PROGRESS") {
+      throw validationError(
+        "Hanya sesi stock opname berstatus DRAFT atau IN_PROGRESS yang dapat dibatalkan.",
+      );
+    }
+
+    const cancelled = await tx.stockCount.update({
+      where: { id: count.id },
+      data: { status: "CANCELLED" },
+      select: { id: true, code: true, status: true },
+    });
+
+    await writeAuditLog(
+      {
+        actorId: actor.userId,
+        action: "STOCK_COUNT_CANCELLED",
+        entityType: "StockCount",
+        entityId: cancelled.id,
+        warehouseId: count.warehouseId,
+        before: { status: count.status },
+        after: { status: "CANCELLED" },
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      },
+      tx,
+    );
+
+    return cancelled;
   });
 }

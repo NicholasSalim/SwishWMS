@@ -145,7 +145,7 @@ async function assertUnlinkedCustomerReturnCap(
 function assertCanReadReturns(actor: AuthenticatedActor) {
   assertAnyPermission(
     actor,
-    ["inventory:read", "return:receive", "return:manage", "return:approve"],
+    ["return:receive", "return:manage", "return:approve", "report:read"],
     "Anda tidak memiliki izin untuk melihat retur barang.",
   );
 }

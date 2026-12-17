@@ -153,6 +153,8 @@ export function StockCountDetailClient({
           toast.success(messages.toasts.stockCountSubmitted);
         } else if (endpoint === "request-recount") {
           toast.success(messages.toasts.stockCountRecountRequested);
+        } else if (endpoint === "cancel") {
+          toast.success(messages.inventoryControl.cntCancelSuccess);
         } else if (endpoint === "recount") {
           toast.success(messages.toasts.stockCountRecountSaved);
         } else if (endpoint === "approve") {
@@ -235,6 +237,29 @@ export function StockCountDetailClient({
             >
               <Send className="mr-1.5 h-4 w-4" />
               {messages.inventoryControl.cntSubmitReview}
+            </Button>
+          ) : null}
+
+          {(sc.status === "DRAFT" || sc.status === "IN_PROGRESS") &&
+          (canExecute || canApprove) ? (
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                const ok = await confirm({
+                  title: messages.inventoryControl.cntCancelButton,
+                  description: messages.inventoryControl.cntCancelConfirm.replace(
+                    "{code}",
+                    sc.code,
+                  ),
+                  confirmLabel: messages.inventoryControl.cntCancelButton,
+                  cancelLabel: messages.common.cancel,
+                  destructive: true,
+                });
+                if (ok) void postEndpoint("cancel");
+              }}
+              disabled={busy}
+            >
+              {messages.inventoryControl.cntCancelButton}
             </Button>
           ) : null}
 

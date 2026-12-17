@@ -19,8 +19,12 @@ import {
 
 export function NewStockCountClient({
   warehouses,
+  locations,
+  products,
 }: {
   warehouses: Array<{ id: string; code: string; name: string }>;
+  locations: Array<{ id: string; warehouseId: string; code: string; name: string }>;
+  products: Array<{ id: string; sku: string; name: string }>;
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
@@ -29,7 +33,32 @@ export function NewStockCountClient({
   const [type, setType] = useState<StockCountTypeValue>("CYCLE_COUNT");
   const [isBlind, setIsBlind] = useState(true);
   const [notes, setNotes] = useState("");
+  const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([]);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const { submitting, run: runSubmit } = useSubmitLock();
+
+  const whLocations = useMemo(
+    () => locations.filter((l) => l.warehouseId === warehouseId),
+    [locations, warehouseId],
+  );
+  const locationOptions = useMemo(
+    () => [
+      { value: "", label: messages.inventoryControl.cntAddLocationPlaceholder },
+      ...whLocations
+        .filter((l) => !selectedLocationIds.includes(l.id))
+        .map((l) => ({ value: l.id, label: `${l.code} — ${l.name}` })),
+    ],
+    [whLocations, selectedLocationIds, messages.inventoryControl.cntAddLocationPlaceholder],
+  );
+  const productOptions = useMemo(
+    () => [
+      { value: "", label: messages.inventoryControl.cntAddProductPlaceholder },
+      ...products
+        .filter((p) => !selectedProductIds.includes(p.id))
+        .map((p) => ({ value: p.id, label: `${p.sku} — ${p.name}` })),
+    ],
+    [products, selectedProductIds, messages.inventoryControl.cntAddProductPlaceholder],
+  );
 
   const whOptions = useMemo(
     () => warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` })),
@@ -52,6 +81,12 @@ export function NewStockCountClient({
               type,
               isBlind,
               notes: notes.trim() || null,
+              ...(type === "CYCLE_COUNT" && selectedLocationIds.length > 0
+                ? { locationIds: selectedLocationIds }
+                : {}),
+              ...(type === "CYCLE_COUNT" && selectedProductIds.length > 0
+                ? { productIds: selectedProductIds }
+                : {}),
             }),
           });
           const data = await res.json();
@@ -102,7 +137,10 @@ export function NewStockCountClient({
               <Label>{messages.inventoryControl.cntColWarehouse}</Label>
               <SearchableSelect
                 value={warehouseId}
-                onChange={setWarehouseId}
+                onChange={(nextWh) => {
+                  setWarehouseId(nextWh);
+                  setSelectedLocationIds([]);
+                }}
                 options={whOptions}
               />
             </div>
@@ -134,6 +172,78 @@ export function NewStockCountClient({
               />
               {messages.inventoryControl.cntFieldBlind}
             </label>
+
+            {type === "CYCLE_COUNT" ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label>{messages.inventoryControl.cntScopeLocations}</Label>
+                  <SearchableSelect
+                    value=""
+                    onChange={(locId) => {
+                      if (locId && !selectedLocationIds.includes(locId)) {
+                        setSelectedLocationIds((prev) => [...prev, locId]);
+                      }
+                    }}
+                    options={locationOptions}
+                  />
+                  {selectedLocationIds.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {selectedLocationIds.map((id) => {
+                        const loc = whLocations.find((l) => l.id === id);
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() =>
+                              setSelectedLocationIds((prev) =>
+                                prev.filter((x) => x !== id),
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs hover:bg-accent"
+                          >
+                            {loc?.code ?? id} ×
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>{messages.inventoryControl.cntScopeProducts}</Label>
+                  <SearchableSelect
+                    value=""
+                    onChange={(prodId) => {
+                      if (prodId && !selectedProductIds.includes(prodId)) {
+                        setSelectedProductIds((prev) => [...prev, prodId]);
+                      }
+                    }}
+                    options={productOptions}
+                  />
+                  {selectedProductIds.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {selectedProductIds.map((id) => {
+                        const prod = products.find((p) => p.id === id);
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() =>
+                              setSelectedProductIds((prev) =>
+                                prev.filter((x) => x !== id),
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs hover:bg-accent"
+                          >
+                            {prod?.sku ?? id} ×
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
 
             <div className="space-y-1.5 md:col-span-2">
               <Label htmlFor="cnt-notes">{messages.outbound.soFieldNotes}</Label>

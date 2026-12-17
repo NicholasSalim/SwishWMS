@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { parseRouteId } from "@/server/http/route";
 import { getStockCountById } from "@/server/modules/inventory-control/stock-count.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -18,9 +18,11 @@ export default async function StockCountDetailPage({
     stockCount = await getStockCountById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Stock opname tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error ? err.message : "Stock opname tidak ditemukan."
+        }
+      />
     );
   }
 

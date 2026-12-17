@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { conflictError, notFoundError } from "@/lib/errors";
+import { conflictError, notFoundError, validationError } from "@/lib/errors";
 import { prisma as defaultPrisma } from "@/server/db/prisma";
 import { buildPaginationMeta, isUniqueConstraintError, normalizePagination } from "@/server/db/utils";
 import type { RequestMeta } from "@/server/http/route";
@@ -341,6 +341,47 @@ export async function setPartnerActive(
         ? `${info.labelId} sudah aktif.`
         : `${info.labelId} sudah nonaktif.`,
     };
+  }
+
+  if (!input.isActive) {
+    const openOrder =
+      kind === "supplier"
+        ? db.purchaseOrder
+          ? await db.purchaseOrder.findFirst({
+              where: {
+                supplierId: partnerId,
+                status: { in: ["DRAFT", "APPROVED", "PARTIALLY_RECEIVED"] },
+              },
+              select: { id: true },
+            })
+          : null
+        : db.salesOrder
+          ? await db.salesOrder.findFirst({
+              where: {
+                customerId: partnerId,
+                status: { in: ["DRAFT", "APPROVED", "PARTIALLY_FULFILLED"] },
+              },
+              select: { id: true },
+            })
+          : null;
+
+    const openReturn = db.returnOrder
+      ? await db.returnOrder.findFirst({
+          where: {
+            ...(kind === "supplier"
+              ? { supplierId: partnerId }
+              : { customerId: partnerId }),
+            status: { in: ["REGISTERED", "INSPECTED"] },
+          },
+          select: { id: true },
+        })
+      : null;
+
+    if (openOrder || openReturn) {
+      throw validationError(
+        `${info.labelId} tidak dapat dinonaktifkan karena masih memiliki pesanan atau retur yang aktif.`,
+      );
+    }
   }
 
   await db.$transaction(async (tx) => {

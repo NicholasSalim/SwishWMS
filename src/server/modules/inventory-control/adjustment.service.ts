@@ -33,7 +33,11 @@ import {
 
 
 function assertCanReadAdjustments(actor: AuthenticatedActor) {
-  assertAnyPermission(actor, ["inventory:read", "inventory.adjustment:create", "inventory.adjustment:approve"], "Anda tidak memiliki izin untuk melihat penyesuaian stok.");
+  assertAnyPermission(
+    actor,
+    ["inventory.adjustment:create", "inventory.adjustment:approve", "report:read"],
+    "Anda tidak memiliki izin untuk melihat penyesuaian stok.",
+  );
 }
 
 async function lockAdjustmentRow(tx: Prisma.TransactionClient, id: string) {

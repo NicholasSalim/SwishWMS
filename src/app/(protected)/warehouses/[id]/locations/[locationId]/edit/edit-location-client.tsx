@@ -153,11 +153,15 @@ export function EditLocationClient({
               }),
             },
           );
-          const json = (await res.json()) as { error?: { message?: string } };
+          const json = (await res.json()) as {
+            message?: string;
+            error?: { message?: string };
+          };
           if (!res.ok) {
             toast.error(json.error?.message ?? messages.locations.updateError);
             return false;
           }
+          toast.success(json.message ?? messages.toasts.locationUpdated);
           router.push(`/warehouses/${warehouseId}/locations`);
           router.refresh();
           return true;

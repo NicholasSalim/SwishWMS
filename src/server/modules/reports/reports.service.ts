@@ -94,7 +94,8 @@ export async function getStockReport(
   };
 
   // Compute per-product total available in allowed warehouses to identify low-stock SKUs accurately
-  const [groupedByStatus, availByProduct, productsWithMinStock] =
+  // Include products that only have non-AVAILABLE balances (e.g. QUARANTINE/DAMAGED/STAGED -> 0 available)
+  const [groupedByStatus, balancesByProductStatus, productsWithMinStock] =
     await Promise.all([
       db.inventoryBalance.groupBy({
         by: ["status"],
@@ -102,10 +103,9 @@ export async function getStockReport(
         _sum: { qtyOnHand: true, qtyReserved: true },
       }),
       db.inventoryBalance.groupBy({
-        by: ["productId"],
+        by: ["productId", "status"],
         where: {
           warehouseId: { in: allowedWarehouseIds },
-          status: "AVAILABLE",
           qtyOnHand: { gt: 0 },
         },
         _sum: { qtyOnHand: true, qtyReserved: true },
@@ -117,20 +117,28 @@ export async function getStockReport(
       }),
     ]);
 
+  const productsPresentInWarehouse = new Set<string>();
   const productAvailMap = new Map<string, number>();
-  for (const b of availByProduct) {
-    const avail = roundQty(
-      Math.max(
-        0,
-        decimalToNumber(b._sum.qtyOnHand) - decimalToNumber(b._sum.qtyReserved),
-      ),
-    );
-    productAvailMap.set(b.productId, avail);
+  for (const b of balancesByProductStatus) {
+    productsPresentInWarehouse.add(b.productId);
+    if (b.status === "AVAILABLE" || b.status === undefined) {
+      const avail = roundQty(
+        Math.max(
+          0,
+          decimalToNumber(b._sum.qtyOnHand) -
+            decimalToNumber(b._sum.qtyReserved),
+        ),
+      );
+      productAvailMap.set(
+        b.productId,
+        roundQty((productAvailMap.get(b.productId) ?? 0) + avail),
+      );
+    }
   }
 
   const lowStockProductIds = new Set<string>();
   for (const p of productsWithMinStock) {
-    if (!productAvailMap.has(p.id)) {
+    if (!productsPresentInWarehouse.has(p.id)) {
       continue;
     }
     const avail = productAvailMap.get(p.id) ?? 0;
@@ -390,7 +398,7 @@ export async function getPerformanceReport(
       where: {
         warehouseId: whFilter,
         status: "COMPLETED",
-        ...(createdAt ? { createdAt } : {}),
+        ...(createdAt ? { completedAt: createdAt } : {}),
       },
     }),
     db.putawayTask.count({
@@ -424,7 +432,7 @@ export async function getPerformanceReport(
       where: {
         warehouseId: whFilter,
         status: "COMPLETED",
-        ...(createdAt ? { createdAt } : {}),
+        ...(createdAt ? { pickedAt: createdAt } : {}),
       },
     }),
     db.pickingTask.count({
@@ -437,14 +445,14 @@ export async function getPerformanceReport(
       where: {
         warehouseId: whFilter,
         status: { in: ["DISPATCHED", "DELIVERED", "PARTIALLY_DELIVERED"] },
-        ...(createdAt ? { createdAt } : {}),
+        ...(createdAt ? { dispatchedAt: createdAt } : {}),
       },
     }),
     db.shipment.count({
       where: {
         warehouseId: whFilter,
         status: "DELIVERED",
-        ...(createdAt ? { createdAt } : {}),
+        ...(createdAt ? { pod: { is: { receivedAt: createdAt } } } : {}),
       },
     }),
     db.inventoryMovement.aggregate({

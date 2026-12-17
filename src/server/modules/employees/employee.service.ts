@@ -735,6 +735,11 @@ export async function adminRecoverEmployee(
   partialDeps?: Partial<EmployeeServiceDeps>,
 ) {
   assertAuthorized(actor, { permission: "account:recover" });
+  if (employeeId === actor.userId) {
+    throw forbiddenError(
+      "Anda tidak dapat menjalankan pemulihan admin pada akun Anda sendiri.",
+    );
+  }
   const { db, emailService, appUrl, now } = resolveDeps(partialDeps);
   const currentTime = now();
 
@@ -883,6 +888,11 @@ export async function revokeEmployeeSessions(
   partialDeps?: Partial<EmployeeServiceDeps>,
 ) {
   assertAuthorized(actor, { permission: "session:revoke" });
+  if (employeeId === actor.userId) {
+    throw forbiddenError(
+      "Anda tidak dapat mencabut sesi akun Anda sendiri dari menu admin. Gunakan tombol Keluar.",
+    );
+  }
   const { db, now } = resolveDeps(partialDeps);
   const currentTime = now();
 

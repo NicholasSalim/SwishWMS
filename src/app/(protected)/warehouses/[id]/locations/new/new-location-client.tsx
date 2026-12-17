@@ -104,11 +104,15 @@ export function NewLocationClient({ warehouseId }: { warehouseId: string }) {
               parentId: parentId || null,
             }),
           });
-          const json = (await res.json()) as { error?: { message?: string } };
+          const json = (await res.json()) as {
+            message?: string;
+            error?: { message?: string };
+          };
           if (!res.ok) {
             toast.error(json.error?.message ?? messages.locations.createError);
             return false;
           }
+          toast.success(json.message ?? messages.toasts.locationCreated);
           router.push(`/warehouses/${warehouseId}/locations`);
           router.refresh();
           return true;

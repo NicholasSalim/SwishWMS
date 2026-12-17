@@ -38,11 +38,15 @@ export function NewCategoryClient() {
               description: description.trim() || undefined,
             }),
           });
-          const json = (await res.json()) as { error?: { message?: string } };
+          const json = (await res.json()) as {
+            message?: string;
+            error?: { message?: string };
+          };
           if (!res.ok) {
             toast.error(json.error?.message ?? messages.categories.createError);
             return false;
           }
+          toast.success(json.message ?? messages.toasts.categoryCreated);
           router.push("/products/categories");
           router.refresh();
           return true;

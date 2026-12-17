@@ -77,11 +77,15 @@ export function RecoverEmployeeClient({ employeeId }: { employeeId: string }) {
               ...(newEmail.trim() ? { newEmail: newEmail.trim() } : {}),
             }),
           });
-          const json = (await res.json()) as { error?: { message?: string } };
+          const json = (await res.json()) as {
+            message?: string;
+            error?: { message?: string };
+          };
           if (!res.ok) {
             toast.error(json.error?.message ?? messages.employees.recoverError);
             return false;
           }
+          toast.success(json.message ?? messages.toasts.employeeRecovered);
           router.push("/admin/employees");
           router.refresh();
           return true;

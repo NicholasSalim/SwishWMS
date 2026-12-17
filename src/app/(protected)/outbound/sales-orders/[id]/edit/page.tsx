@@ -1,6 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
-import { Alert } from "@/components/ui/alert";
 import { prisma } from "@/server/db/prisma";
 import { parseRouteId } from "@/server/http/route";
 import { getSalesOrderById } from "@/server/modules/outbound/so.service";
@@ -26,9 +25,11 @@ export default async function EditSalesOrderPage({
     so = await getSalesOrderById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Sales Order tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error ? err.message : "Sales Order tidak ditemukan."
+        }
+      />
     );
   }
 

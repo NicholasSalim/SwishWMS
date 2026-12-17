@@ -83,11 +83,15 @@ export function EditCategoryClient({ categoryId }: { categoryId: string }) {
               description: description.trim() || null,
             }),
           });
-          const json = (await res.json()) as { error?: { message?: string } };
+          const json = (await res.json()) as {
+            message?: string;
+            error?: { message?: string };
+          };
           if (!res.ok) {
             toast.error(json.error?.message ?? messages.categories.updateError);
             return false;
           }
+          toast.success(json.message ?? messages.toasts.categoryUpdated);
           router.push("/products/categories");
           router.refresh();
           return true;

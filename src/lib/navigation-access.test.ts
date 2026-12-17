@@ -185,6 +185,15 @@ describe("navigation-access", () => {
     expect(
       canAccessInboundTab(permsFor("WAREHOUSE_ADMIN"), "discrepancies"),
     ).toBe(true);
+
+    // WAREHOUSE_OPERATOR sees only Balances, Movements, and Transfers under Inventory
+    const operator = permsFor("WAREHOUSE_OPERATOR");
+    expect(canAccessInventoryTab(operator, "balances")).toBe(true);
+    expect(canAccessInventoryTab(operator, "movements")).toBe(true);
+    expect(canAccessInventoryTab(operator, "transfers")).toBe(true);
+    expect(canAccessInventoryTab(operator, "stock-counts")).toBe(false);
+    expect(canAccessInventoryTab(operator, "adjustments")).toBe(false);
+    expect(canAccessInventoryTab(operator, "returns")).toBe(false);
   });
 
   it("handles custom roles without inventory:read cleanly", () => {

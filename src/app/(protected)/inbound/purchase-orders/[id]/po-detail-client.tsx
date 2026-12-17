@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Truck, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Pencil, Truck, XCircle } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -165,6 +165,16 @@ export function PoDetailClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {po.status === "DRAFT" && canManage ? (
+            <Link
+              href={`/inbound/purchase-orders/${po.id}/edit`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              {messages.inbound.poEditButton}
+            </Link>
+          ) : null}
+
           {po.status === "DRAFT" && canApproveOrder ? (
             <Button
               type="button"

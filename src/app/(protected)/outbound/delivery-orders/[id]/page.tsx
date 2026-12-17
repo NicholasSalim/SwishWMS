@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/server/http/page";
-import { Alert } from "@/components/ui/alert";
+import { ServerAlert } from "@/components/ui/server-alert";
 import { parseRouteId } from "@/server/http/route";
 import { getDeliveryOrderById } from "@/server/modules/outbound/delivery-order.service";
 import { hasPermission } from "@/server/security/rbac";
@@ -18,9 +18,13 @@ export default async function DeliveryOrderDetailPage({
     deliveryOrder = await getDeliveryOrderById(session.actor, parseRouteId(id));
   } catch (err) {
     return (
-      <Alert variant="error">
-        {err instanceof Error ? err.message : "Delivery Order tidak ditemukan."}
-      </Alert>
+      <ServerAlert
+        message={
+          err instanceof Error
+            ? err.message
+            : "Delivery Order tidak ditemukan."
+        }
+      />
     );
   }
 

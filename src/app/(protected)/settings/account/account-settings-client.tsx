@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,8 +40,11 @@ export function AccountSettingsClient({
   roles,
   mustChangePassword = false,
 }: AccountSettingsClientProps) {
+  const router = useRouter();
   const { messages } = useAppPreferences();
+  const confirm = useConfirm();
   const toast = useToast();
+  const [mustChange, setMustChange] = useState(mustChangePassword);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -122,10 +127,12 @@ export function AccountSettingsClient({
         if (payload.message) {
           toast.success(payload.message);
         }
+        setMustChange(false);
         setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
         await loadSessions();
+        router.refresh();
         return true;
       } catch {
         toast.error(messages.common.networkError);
@@ -135,19 +142,31 @@ export function AccountSettingsClient({
   }
 
   async function handleRevokeSession(sessionId: string) {
+    const ok = await confirm({
+      title: messages.account.revoke,
+      description: messages.account.revokeConfirm,
+      confirmLabel: messages.account.revoke,
+      destructive: true,
+    });
+    if (!ok) return;
+
     await runRevoke(sessionId, async () => {
       try {
         const response = await fetch(`/api/v1/auth/sessions/${sessionId}`, {
           method: "DELETE",
         });
+        const payload = (await response.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
         if (!response.ok) {
-          const payload = (await response.json()) as {
-            error?: { message?: string };
-          };
           toast.error(
             payload.error?.message ?? messages.common.networkError,
           );
           return;
+        }
+        if (payload.message) {
+          toast.success(payload.message);
         }
         await loadSessions();
       } catch {
@@ -162,7 +181,7 @@ export function AccountSettingsClient({
         {messages.nav.accountSettings}
       </h1>
 
-      {mustChangePassword ? (
+      {mustChange ? (
         <Alert variant="error">
           {messages.account.mustChangePasswordAlert}
         </Alert>

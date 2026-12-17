@@ -1,10 +1,10 @@
 import { unauthorizedError } from "@/lib/errors";
+import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
   getCurrentSession,
   handleApiRoute,
-  localizedJson,
   parseJsonBody,
 } from "@/server/http/route";
 import { changePasswordSchema } from "@/server/modules/auth/auth.schema";
@@ -20,12 +20,25 @@ export async function POST(request: Request) {
 
     const input = await parseJsonBody(request, changePasswordSchema);
     const meta = extractRequestMeta(request);
-    const result = await changeOwnPassword(
-      session.actor,
-      session.sessionId,
-      input,
-      meta,
+    return withIdempotency(
+      {
+        request,
+        actorId: session.actor.userId,
+        action: "POST:/api/v1/auth/change-password",
+        requestPayload: {
+          currentPasswordLength: input.currentPassword.length,
+          newPasswordLength: input.newPassword.length,
+        },
+      },
+      async () => ({
+        status: 200,
+        body: await changeOwnPassword(
+          session.actor,
+          session.sessionId,
+          input,
+          meta,
+        ),
+      }),
     );
-    return localizedJson(result, { status: 200 });
   });
 }

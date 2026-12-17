@@ -1,17 +1,13 @@
-import { requirePageSession, getAssignedWarehouses } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
+import { canAccessInventoryTab } from "@/lib/navigation-access";
+import { requirePageSession, getAssignedWarehouses } from "@/server/http/page";
 import { hasPermission } from "@/server/security/rbac";
 import { StockCountsClient } from "./stock-counts-client";
 
 export default async function StockCountsPage() {
   const session = await requirePageSession();
 
-  const canRead =
-    hasPermission(session.actor, "inventory:read") ||
-    hasPermission(session.actor, "stock_count:execute") ||
-    hasPermission(session.actor, "stock_count:approve");
-
-  if (!canRead) {
+  if (!canAccessInventoryTab(session.actor.permissions, "stock-counts")) {
     return (
       <ServerAlert message="Anda tidak memiliki izin untuk mengakses stock opname." />
     );

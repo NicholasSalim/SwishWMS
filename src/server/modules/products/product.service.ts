@@ -831,6 +831,38 @@ export async function deleteProductUomConversion(
     );
   }
 
+  const [openPoItem, openSoItem] = await Promise.all([
+    db.purchaseOrderItem
+      ? db.purchaseOrderItem.findFirst({
+          where: {
+            productId,
+            uomCode: existing.uomCode,
+            purchaseOrder: {
+              status: { in: ["DRAFT", "APPROVED", "PARTIALLY_RECEIVED"] },
+            },
+          },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
+    db.salesOrderItem
+      ? db.salesOrderItem.findFirst({
+          where: {
+            productId,
+            uomCode: existing.uomCode,
+            salesOrder: {
+              status: { in: ["DRAFT", "APPROVED", "PARTIALLY_FULFILLED"] },
+            },
+          },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  if (openPoItem || openSoItem) {
+    throw validationError(
+      "Satuan ini masih digunakan pada Purchase Order atau Sales Order yang aktif.",
+    );
+  }
+
   await db.$transaction(async (tx) => {
     await tx.productUomConversion.delete({ where: { id: conversionId } });
 

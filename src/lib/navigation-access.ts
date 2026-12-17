@@ -115,15 +115,15 @@ export function canAccessInventoryTab(
       return hasPerm(perms, "inventory:read");
     case "stock-counts":
       return (
-        hasPerm(perms, "inventory:read") ||
         hasPerm(perms, "stock_count:execute") ||
-        hasPerm(perms, "stock_count:approve")
+        hasPerm(perms, "stock_count:approve") ||
+        hasPerm(perms, "report:read")
       );
     case "adjustments":
       return (
-        hasPerm(perms, "inventory:read") ||
         hasPerm(perms, "inventory.adjustment:create") ||
-        hasPerm(perms, "inventory.adjustment:approve")
+        hasPerm(perms, "inventory.adjustment:approve") ||
+        hasPerm(perms, "report:read")
       );
     case "transfers":
       return (
@@ -132,10 +132,10 @@ export function canAccessInventoryTab(
       );
     case "returns":
       return (
-        hasPerm(perms, "inventory:read") ||
         hasPerm(perms, "return:receive") ||
         hasPerm(perms, "return:manage") ||
-        hasPerm(perms, "return:approve")
+        hasPerm(perms, "return:approve") ||
+        hasPerm(perms, "report:read")
       );
   }
 }

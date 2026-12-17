@@ -22,6 +22,7 @@ export function NewReturnClient({
   locations,
   products,
   salesOrders,
+  suppliers = [],
   canCreateSupplierReturn = true,
 }: {
   warehouses: Array<{ id: string; code: string; name: string }>;
@@ -33,6 +34,7 @@ export function NewReturnClient({
     warehouseId: string;
     customer: { id: string; name: string };
   }>;
+  suppliers?: Array<{ id: string; code: string; name: string }>;
   canCreateSupplierReturn?: boolean;
 }) {
   const router = useRouter();
@@ -41,6 +43,14 @@ export function NewReturnClient({
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? "");
   const [type, setType] = useState<ReturnTypeValue>("CUSTOMER_RETURN");
   const [salesOrderId, setSalesOrderId] = useState("");
+  const [supplierId, setSupplierId] = useState("");
+  const supplierOptions = useMemo(
+    () => [
+      { value: "", label: "—" },
+      ...suppliers.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` })),
+    ],
+    [suppliers],
+  );
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -105,8 +115,14 @@ export function NewReturnClient({
               warehouseId,
               type,
               receivingLocationId,
-              salesOrderId: salesOrderId || null,
-              customerId: matchedSo?.customer.id ?? null,
+              salesOrderId:
+                type === "CUSTOMER_RETURN" ? salesOrderId || null : null,
+              customerId:
+                type === "CUSTOMER_RETURN"
+                  ? matchedSo?.customer.id ?? null
+                  : null,
+              supplierId:
+                type === "SUPPLIER_RETURN" ? supplierId || null : null,
               reason: reason.trim(),
               notes: notes.trim() || null,
               items: lines.map((l) => ({
@@ -183,7 +199,15 @@ export function NewReturnClient({
               <select
                 id="ret-type"
                 value={type}
-                onChange={(e) => setType(e.target.value as ReturnTypeValue)}
+                onChange={(e) => {
+                  const nextType = e.target.value as ReturnTypeValue;
+                  setType(nextType);
+                  if (nextType === "SUPPLIER_RETURN") {
+                    setSalesOrderId("");
+                  } else {
+                    setSupplierId("");
+                  }
+                }}
                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 {RETURN_TYPE_VALUES.filter(
@@ -205,14 +229,25 @@ export function NewReturnClient({
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label>{messages.inventoryControl.retFieldSalesOrder}</Label>
-              <SearchableSelect
-                value={salesOrderId}
-                onChange={setSalesOrderId}
-                options={soOptions}
-              />
-            </div>
+            {type === "CUSTOMER_RETURN" ? (
+              <div className="space-y-1.5">
+                <Label>{messages.inventoryControl.retFieldSalesOrder}</Label>
+                <SearchableSelect
+                  value={salesOrderId}
+                  onChange={setSalesOrderId}
+                  options={soOptions}
+                />
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label>{messages.inbound.poFieldSupplier}</Label>
+                <SearchableSelect
+                  value={supplierId}
+                  onChange={setSupplierId}
+                  options={supplierOptions}
+                />
+              </div>
+            )}
 
             <div className="space-y-1.5 md:col-span-2">
               <Label htmlFor="ret-reason">

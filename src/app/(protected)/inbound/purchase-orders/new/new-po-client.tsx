@@ -42,34 +42,70 @@ interface LineDraft {
   unitPrice: string;
 }
 
+interface InitialPoDraft {
+  id: string;
+  code: string;
+  warehouseId: string;
+  supplierId: string;
+  expectedDate: string | null;
+  notes: string | null;
+  items: Array<{
+    productId: string;
+    uomCode: string;
+    orderedQty: number;
+    unitPrice: number | null;
+  }>;
+}
+
 export function NewPoClient({
   warehouses,
   suppliers,
   products,
+  initialPo,
 }: {
   warehouses: WarehouseOption[];
   suppliers: SupplierOption[];
   products: ProductOption[];
+  initialPo?: InitialPoDraft;
 }) {
   const router = useRouter();
   const { messages } = useAppPreferences();
   const toast = useToast();
   const firstProduct = products[0];
+  const isEdit = Boolean(initialPo);
 
-  const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? "");
-  const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? "");
-  const [expectedDate, setExpectedDate] = useState("");
-  const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<LineDraft[]>([
-    {
-      key: 1,
-      productId: firstProduct?.id ?? "",
-      uomCode: firstProduct?.baseUom ?? "",
-      orderedQty: "10",
-      unitPrice: "",
-    },
-  ]);
-  const [nextKey, setNextKey] = useState(2);
+  const [warehouseId, setWarehouseId] = useState(
+    initialPo?.warehouseId ?? warehouses[0]?.id ?? "",
+  );
+  const [supplierId, setSupplierId] = useState(
+    initialPo?.supplierId ?? suppliers[0]?.id ?? "",
+  );
+  const [expectedDate, setExpectedDate] = useState(
+    initialPo?.expectedDate ? initialPo.expectedDate.slice(0, 10) : "",
+  );
+  const [notes, setNotes] = useState(initialPo?.notes ?? "");
+  const [lines, setLines] = useState<LineDraft[]>(() =>
+    initialPo && initialPo.items.length > 0
+      ? initialPo.items.map((item, idx) => ({
+          key: idx + 1,
+          productId: item.productId,
+          uomCode: item.uomCode,
+          orderedQty: String(item.orderedQty),
+          unitPrice: item.unitPrice !== null ? String(item.unitPrice) : "",
+        }))
+      : [
+          {
+            key: 1,
+            productId: firstProduct?.id ?? "",
+            uomCode: firstProduct?.baseUom ?? "",
+            orderedQty: "10",
+            unitPrice: "",
+          },
+        ],
+  );
+  const [nextKey, setNextKey] = useState(
+    initialPo ? initialPo.items.length + 1 : 2,
+  );
   const { submitting, run: runSubmit } = useSubmitLock();
 
   const productById = useMemo(
@@ -134,14 +170,17 @@ export function NewPoClient({
     await runSubmit(
       async (idempotencyKey) => {
         try {
-          const res = await fetch("/api/v1/purchase-orders", {
-            method: "POST",
+          const url = initialPo
+            ? `/api/v1/purchase-orders/${initialPo.id}`
+            : "/api/v1/purchase-orders";
+          const res = await fetch(url, {
+            method: initialPo ? "PATCH" : "POST",
             headers: {
               "Content-Type": "application/json",
-              "Idempotency-Key": idempotencyKey,
+              ...(initialPo ? {} : { "Idempotency-Key": idempotencyKey }),
             },
             body: JSON.stringify({
-              warehouseId,
+              ...(initialPo ? {} : { warehouseId }),
               supplierId,
               expectedDate: expectedDate || null,
               notes: notes.trim() || null,
@@ -156,16 +195,25 @@ export function NewPoClient({
 
           const payload = (await res.json()) as {
             purchaseOrder?: { id: string };
+            id?: string;
             error?: { message?: string };
           };
 
-          if (!res.ok || !payload.purchaseOrder) {
-            toast.error(payload.error?.message ?? messages.inbound.poCreateError);
+          const targetId = payload.purchaseOrder?.id ?? payload.id ?? initialPo?.id;
+          if (!res.ok || !targetId) {
+            toast.error(
+              payload.error?.message ??
+                (initialPo
+                  ? messages.inbound.poUpdateError
+                  : messages.inbound.poCreateError),
+            );
             return false;
           }
 
-          toast.success(messages.toasts.poCreated);
-          router.push(`/inbound/purchase-orders/${payload.purchaseOrder.id}`);
+          toast.success(
+            initialPo ? messages.toasts.poUpdated : messages.toasts.poCreated,
+          );
+          router.push(`/inbound/purchase-orders/${targetId}`);
           router.refresh();
           return true;
         } catch {
@@ -181,14 +229,20 @@ export function NewPoClient({
     <div className="space-y-6">
       <div>
         <Link
-          href="/inbound/purchase-orders"
+          href={
+            initialPo
+              ? `/inbound/purchase-orders/${initialPo.id}`
+              : "/inbound/purchase-orders"
+          }
           className="mb-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           {messages.inbound.poBackToList}
         </Link>
         <h1 className="text-xl font-semibold tracking-tight">
-          {messages.inbound.poCreateTitle}
+          {initialPo
+            ? `${messages.inbound.poEditTitle} (${initialPo.code})`
+            : messages.inbound.poCreateTitle}
         </h1>
       </div>
 
@@ -203,9 +257,10 @@ export function NewPoClient({
               <select
                 id="warehouseId"
                 required
+                disabled={isEdit}
                 value={warehouseId}
                 onChange={(e) => setWarehouseId(e.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               >
                 {warehouses.map((wh) => (
                   <option key={wh.id} value={wh.id}>
@@ -355,13 +410,21 @@ export function NewPoClient({
 
         <div className="flex items-center justify-end gap-2">
           <Link
-            href="/inbound/purchase-orders"
+            href={
+              initialPo
+                ? `/inbound/purchase-orders/${initialPo.id}`
+                : "/inbound/purchase-orders"
+            }
             className="inline-flex h-9 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground hover:bg-accent"
           >
             {messages.common.cancel}
           </Link>
           <Button type="submit" disabled={submitting}>
-            {submitting ? messages.common.saving : messages.inbound.poSubmitCreate}
+            {submitting
+              ? messages.common.saving
+              : initialPo
+                ? messages.common.save
+                : messages.inbound.poSubmitCreate}
           </Button>
         </div>
       </form>

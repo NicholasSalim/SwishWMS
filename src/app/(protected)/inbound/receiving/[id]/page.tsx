@@ -1,3 +1,4 @@
+import { prisma } from "@/server/db/prisma";
 import { requirePageSession } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
 import { parseRouteId } from "@/server/http/route";
@@ -28,6 +29,14 @@ export default async function ReceivingDetailPage({
     );
   }
 
+  const allProducts = hasPermission(session.actor, "discrepancy:create")
+    ? await prisma.product.findMany({
+        where: { isActive: true },
+        orderBy: { sku: "asc" },
+        select: { id: true, sku: true, name: true },
+      })
+    : [];
+
   return (
     <ReceivingDetailClient
       receiving={{
@@ -52,6 +61,7 @@ export default async function ReceivingDetailPage({
       canReverseGrn={hasPermission(session.actor, "grn:reverse")}
       canCreateDiscrepancy={hasPermission(session.actor, "discrepancy:create")}
       canManageDelivery={hasPermission(session.actor, "inbound_delivery:manage")}
+      catalogProducts={allProducts}
     />
   );
 }

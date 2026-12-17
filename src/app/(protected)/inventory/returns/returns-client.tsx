@@ -27,6 +27,7 @@ interface ReturnRow {
   reason: string;
   warehouse: { id: string; code: string; name: string };
   salesOrder: { id: string; code: string } | null;
+  supplier?: { id: string; code: string; name: string } | null;
   customer: { name: string } | null;
   itemCount: number;
   createdAt: string;
@@ -170,6 +171,10 @@ export function ReturnsClient({
                       {row.salesOrder ? (
                         <div className="font-mono text-muted-foreground">
                           {row.salesOrder.code}
+                        </div>
+                      ) : row.supplier ? (
+                        <div className="text-muted-foreground">
+                          {row.supplier.code} — {row.supplier.name}
                         </div>
                       ) : null}
                     </td>

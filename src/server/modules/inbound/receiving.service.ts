@@ -682,6 +682,7 @@ export async function confirmGrn(
       }
 
       const latestExcess = latestByProductType.get(`${item.productId}:EXCESS`);
+      const matchesExpected = Math.abs(receivedTotal - expected) <= 0.000001;
       if (receivedTotal > expected) {
         if (!latestExcess || latestExcess.status !== "APPROVED") {
           throw validationError(
@@ -694,6 +695,7 @@ export async function confirmGrn(
           );
         }
       } else if (
+        !matchesExpected &&
         latestExcess?.status === "APPROVED" &&
         Math.abs(receivedTotal - latestExcess.actualQty) > 0.000001
       ) {
@@ -706,6 +708,7 @@ export async function confirmGrn(
         `${item.productId}:SHORTAGE`,
       );
       if (
+        !matchesExpected &&
         latestShortage?.status === "APPROVED" &&
         Math.abs(receivedTotal - latestShortage.actualQty) > 0.000001
       ) {

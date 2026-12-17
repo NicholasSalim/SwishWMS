@@ -14,6 +14,7 @@ const ENTITY_LABEL_EN: Record<string, string> = {
   produk: "product",
   "lokasi gudang": "warehouse location",
   "retur barang": "return order",
+  "Stock Opname": "Stock Count",
 };
 
 const FIELD_LABEL_EN: Record<string, string> = {
@@ -164,6 +165,22 @@ const SERVER_EXACT_EN: Record<string, string> = {
     "You do not have permission to complete return orders.",
   "Penyelesaian retur ke pemasok atau pemusnahan (DISPOSAL) memerlukan persetujuan Warehouse Manager.":
     "Completing supplier returns or DISPOSAL dispositions requires Warehouse Manager approval.",
+  "Anda tidak memiliki izin untuk membatalkan sesi stock opname.":
+    "You do not have permission to cancel stock count sessions.",
+  "Anda tidak memiliki izin untuk mengubah Purchase Order.":
+    "You do not have permission to edit Purchase Orders.",
+  "Hanya sesi stock opname berstatus DRAFT atau IN_PROGRESS yang dapat dibatalkan.":
+    "Only DRAFT or IN_PROGRESS stock count sessions can be cancelled.",
+  "Pemasok tidak dapat dinonaktifkan karena masih memiliki pesanan atau retur yang aktif.":
+    "Supplier cannot be deactivated while it still has active orders or returns.",
+  "Pelanggan tidak dapat dinonaktifkan karena masih memiliki pesanan atau retur yang aktif.":
+    "Customer cannot be deactivated while it still has active orders or returns.",
+  "Satuan ini masih digunakan pada Purchase Order atau Sales Order yang aktif.":
+    "This unit of measure is still used on an active Purchase Order or Sales Order.",
+  "Anda tidak dapat menjalankan pemulihan admin pada akun Anda sendiri.":
+    "You cannot run administrator recovery on your own account.",
+  "Anda tidak dapat mencabut sesi akun Anda sendiri dari menu admin. Gunakan tombol Keluar.":
+    "You cannot revoke your own sessions from the admin menu. Use the Sign Out button instead.",
   "Data tidak ditemukan.": "Record not found.",
   "Data tidak valid.": "Invalid data.",
   "Format ID parameter tidak valid.": "Invalid parameter ID format.",

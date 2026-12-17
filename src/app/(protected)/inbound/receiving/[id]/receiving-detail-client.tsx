@@ -89,6 +89,7 @@ interface ReceivingDetailProps {
   canReverseGrn: boolean;
   canCreateDiscrepancy: boolean;
   canManageDelivery: boolean;
+  catalogProducts: Array<{ id: string; sku: string; name: string }>;
 }
 
 export function ReceivingDetailClient({
@@ -99,6 +100,7 @@ export function ReceivingDetailClient({
   canReverseGrn,
   canCreateDiscrepancy,
   canManageDelivery,
+  catalogProducts,
 }: ReceivingDetailProps) {
   const router = useRouter();
   const { messages } = useAppPreferences();
@@ -832,14 +834,22 @@ export function ReceivingDetailClient({
                       (i) => i.product.id === nextProductId,
                     );
                     if (nextLine) {
-                      setDiscType(inferDiscrepancyType(nextLine));
+                      if (discType !== "WRONG_ITEM") {
+                        setDiscType(inferDiscrepancyType(nextLine));
+                      }
+                    } else {
+                      setDiscExpected("0");
+                      setDiscActual("1");
                     }
                   }}
                   className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm"
                 >
-                  {receiving.items.map((item) => (
-                    <option key={item.product.id} value={item.product.id}>
-                      {item.product.sku} — {item.product.name}
+                  {(discType === "WRONG_ITEM" && catalogProducts.length > 0
+                    ? catalogProducts
+                    : receiving.items.map((i) => i.product)
+                  ).map((prod) => (
+                    <option key={prod.id} value={prod.id}>
+                      {prod.sku} — {prod.name}
                     </option>
                   ))}
                 </select>
@@ -848,9 +858,16 @@ export function ReceivingDetailClient({
                 <Label>{messages.inbound.discFieldType}</Label>
                 <select
                   value={discType}
-                  onChange={(e) =>
-                    setDiscType(e.target.value as DiscrepancyTypeValue)
-                  }
+                  onChange={(e) => {
+                    const nextType = e.target.value as DiscrepancyTypeValue;
+                    setDiscType(nextType);
+                    if (
+                      nextType !== "WRONG_ITEM" &&
+                      !receiving.items.some((i) => i.product.id === discProductId)
+                    ) {
+                      setDiscProductId(receiving.items[0]?.product.id ?? "");
+                    }
+                  }}
                   className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm"
                 >
                   {DISCREPANCY_TYPE_VALUES.map((t) => (
