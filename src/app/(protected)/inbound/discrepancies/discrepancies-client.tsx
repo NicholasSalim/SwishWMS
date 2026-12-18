@@ -37,6 +37,7 @@ interface DiscrepancyRow {
   status: DiscrepancyStatusValue;
   expectedQty: number;
   actualQty: number;
+  actualProductName: string | null;
   description: string;
   warehouse: { id: string; code: string; name: string };
   receiving: { id: string; code: string; status: string };
@@ -260,6 +261,12 @@ export function DiscrepanciesClient({
                         <div className="font-medium text-foreground">
                           {row.product.name}
                         </div>
+                        {row.actualProductName ? (
+                          <div className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                            {messages.inbound.discActualReceivedLabel}:{" "}
+                            {row.actualProductName}
+                          </div>
+                        ) : null}
                         <div className="text-xs text-muted-foreground">
                           <span className="font-mono">{row.product.sku}</span> ·{" "}
                           {row.description}

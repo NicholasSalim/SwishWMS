@@ -917,11 +917,12 @@ model Discrepancy {
   id             String            @id @default(cuid())
   warehouseId    String            @map("warehouse_id")
   receivingId    String            @map("receiving_id")
-  productId      String            @map("product_id")
-  type           DiscrepancyType
-  expectedQty    Decimal           @map("expected_qty") @db.Decimal(18, 6)
-  actualQty      Decimal           @map("actual_qty") @db.Decimal(18, 6)
-  status         DiscrepancyStatus @default(OPEN)
+  productId         String            @map("product_id")
+  type              DiscrepancyType
+  expectedQty       Decimal           @map("expected_qty") @db.Decimal(18, 6)
+  actualQty         Decimal           @map("actual_qty") @db.Decimal(18, 6)
+  actualProductName String?           @map("actual_product_name")
+  status            DiscrepancyStatus @default(OPEN)
   description    String
   resolutionNote String?           @map("resolution_note")
   reportedById   String            @map("reported_by_id")

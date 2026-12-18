@@ -76,6 +76,7 @@ interface ReceivingDetailProps {
       status: DiscrepancyStatusValue;
       expectedQty: number;
       actualQty: number;
+      actualProductName: string | null;
       description: string;
       product: { id: string; sku: string; name: string; baseUom: string };
       reportedBy: { employeeCode: string; fullName: string };
@@ -157,6 +158,8 @@ export function ReceivingDetailClient({
     ),
   );
   const [discDesc, setDiscDesc] = useState("");
+  const [discActualProductName, setDiscActualProductName] = useState("");
+  const [discActualCatalogId, setDiscActualCatalogId] = useState("");
   const { submitting: submittingDisc, run: runSubmitDisc } = useSubmitLock();
 
   // Keep line drafts synchronized when server props refresh
@@ -175,13 +178,14 @@ export function ReceivingDetailClient({
   useEffect(() => {
     const line = receiving.items.find((i) => i.product.id === discProductId);
     if (!line) return;
-    if (discType !== "WRONG_ITEM") {
-      setDiscExpected(String(line.expectedBaseQty));
-    }
+    setDiscExpected(String(line.expectedBaseQty));
+    const savedTotal = Number((line.goodBaseQty + line.quarantineBaseQty).toFixed(6));
     setDiscActual(
       discType === "DAMAGED"
         ? String(Number(line.quarantineBaseQty.toFixed(6)))
-        : String(Number((line.goodBaseQty + line.quarantineBaseQty).toFixed(6))),
+        : discType === "WRONG_ITEM"
+          ? String(savedTotal > 0 ? savedTotal : 1)
+          : String(savedTotal),
     );
   }, [discProductId, discType, receiving.items]);
 
@@ -336,13 +340,80 @@ export function ReceivingDetailClient({
     });
   }
 
+  function isLineUnsaved(
+    item: ReceivingDetailProps["receiving"]["items"][number],
+  ): boolean {
+    const draft = drafts[item.purchaseOrderItemId];
+    if (!draft) return false;
+    const allowDecimal = isFractionalUom(item.product.baseUom);
+    const parsedGood = parseStrictNonNegativeNumber(draft.good, {
+      allowDecimal,
+    });
+    const parsedQuarantine = parseStrictNonNegativeNumber(draft.quarantine, {
+      allowDecimal,
+    });
+    if (parsedGood === null || parsedQuarantine === null) {
+      return true;
+    }
+    return (
+      Math.abs(parsedGood - item.goodBaseQty) > 0.000001 ||
+      Math.abs(parsedQuarantine - item.quarantineBaseQty) > 0.000001
+    );
+  }
+
+  const unsavedLineCount = isEditable
+    ? receiving.items.filter(isLineUnsaved).length
+    : 0;
+
   async function handleConfirmGrn() {
+    if (unsavedLineCount > 0) {
+      toast.warning(
+        messages.inbound.rcvUnsavedChangesWarning.replace(
+          "{count}",
+          String(unsavedLineCount),
+        ),
+      );
+      return;
+    }
+
+    const totalCount = receiving.items.length;
+    const zeroReceivedCount = receiving.items.filter(
+      (i) => i.goodBaseQty + i.quarantineBaseQty <= 0.000001,
+    ).length;
+    const underExpectedCount = receiving.items.filter(
+      (i) => i.expectedBaseQty - (i.goodBaseQty + i.quarantineBaseQty) > 0.000001,
+    ).length;
+    const partialOnlyCount = Math.max(0, underExpectedCount - zeroReceivedCount);
+
+    const poCode = receiving.inboundDelivery.purchaseOrder.code;
+    const description =
+      zeroReceivedCount > 0 && partialOnlyCount > 0
+        ? messages.inbound.rcvConfirmGrnPartialMixedPrompt
+            .replace("{code}", receiving.code)
+            .replace("{zeroCount}", String(zeroReceivedCount))
+            .replace("{partialCount}", String(partialOnlyCount))
+            .replace("{totalCount}", String(totalCount))
+            .replace("{poCode}", poCode)
+        : zeroReceivedCount > 0
+          ? messages.inbound.rcvConfirmGrnPartialZeroPrompt
+              .replace("{code}", receiving.code)
+              .replace("{zeroCount}", String(zeroReceivedCount))
+              .replace("{totalCount}", String(totalCount))
+              .replace("{poCode}", poCode)
+          : underExpectedCount > 0
+            ? messages.inbound.rcvConfirmGrnPartialUnderPrompt
+                .replace("{code}", receiving.code)
+                .replace("{underCount}", String(underExpectedCount))
+                .replace("{totalCount}", String(totalCount))
+                .replace("{poCode}", poCode)
+            : messages.inbound.rcvConfirmGrnPrompt.replace(
+                "{code}",
+                receiving.code,
+              );
+
     const ok = await confirm({
       title: messages.inbound.rcvConfirmGrn,
-      description: messages.inbound.rcvConfirmGrnPrompt.replace(
-        "{code}",
-        receiving.code,
-      ),
+      description,
       confirmLabel: messages.inbound.rcvConfirmGrn,
     });
     if (!ok) return;
@@ -407,9 +478,29 @@ export function ReceivingDetailClient({
       toast.error(messages.inbound.discInvalidDamaged);
       return;
     }
-    if (discType === "WRONG_ITEM" && actualNum <= 0) {
-      toast.error(messages.inbound.discInvalidWrongItem);
-      return;
+    if (discType === "WRONG_ITEM") {
+      if (actualNum <= 0) {
+        toast.error(messages.inbound.discInvalidWrongItem);
+        return;
+      }
+      const trimmedActualProduct = discActualProductName.trim();
+      if (trimmedActualProduct.length < 2) {
+        toast.error(messages.inbound.discInvalidWrongItemProduct);
+        return;
+      }
+      if (selectedDiscProduct) {
+        const lowerActual = trimmedActualProduct.toLowerCase();
+        const expectedSku = selectedDiscProduct.sku.trim().toLowerCase();
+        const expectedName = selectedDiscProduct.name.trim().toLowerCase();
+        if (
+          lowerActual === expectedSku ||
+          lowerActual === expectedName ||
+          lowerActual === `${expectedSku} — ${expectedName}`
+        ) {
+          toast.error(messages.inbound.discInvalidWrongItemSameProduct);
+          return;
+        }
+      }
     }
     if (discType === "SHORTAGE" || discType === "EXCESS") {
       const opposite = discType === "SHORTAGE" ? "EXCESS" : "SHORTAGE";
@@ -439,6 +530,10 @@ export function ReceivingDetailClient({
             type: discType,
             expectedQty: expectedNum,
             actualQty: actualNum,
+            actualProductName:
+              discType === "WRONG_ITEM"
+                ? discActualProductName.trim()
+                : undefined,
             description: discDesc,
           }),
         });
@@ -448,6 +543,8 @@ export function ReceivingDetailClient({
           return false;
         }
         setDiscDesc("");
+        setDiscActualProductName("");
+        setDiscActualCatalogId("");
         setShowDiscForm(false);
         toast.success(messages.toasts.discrepancyReported);
         router.refresh();
@@ -830,26 +927,22 @@ export function ReceivingDetailClient({
                   onChange={(e) => {
                     const nextProductId = e.target.value;
                     setDiscProductId(nextProductId);
+                    if (discActualCatalogId === nextProductId) {
+                      setDiscActualCatalogId("");
+                      setDiscActualProductName("");
+                    }
                     const nextLine = receiving.items.find(
                       (i) => i.product.id === nextProductId,
                     );
-                    if (nextLine) {
-                      if (discType !== "WRONG_ITEM") {
-                        setDiscType(inferDiscrepancyType(nextLine));
-                      }
-                    } else {
-                      setDiscExpected("0");
-                      setDiscActual("1");
+                    if (nextLine && discType !== "WRONG_ITEM") {
+                      setDiscType(inferDiscrepancyType(nextLine));
                     }
                   }}
                   className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm"
                 >
-                  {(discType === "WRONG_ITEM" && catalogProducts.length > 0
-                    ? catalogProducts
-                    : receiving.items.map((i) => i.product)
-                  ).map((prod) => (
-                    <option key={prod.id} value={prod.id}>
-                      {prod.sku} — {prod.name}
+                  {receiving.items.map((i) => (
+                    <option key={i.product.id} value={i.product.id}>
+                      {i.product.sku} — {i.product.name}
                     </option>
                   ))}
                 </select>
@@ -861,11 +954,9 @@ export function ReceivingDetailClient({
                   onChange={(e) => {
                     const nextType = e.target.value as DiscrepancyTypeValue;
                     setDiscType(nextType);
-                    if (
-                      nextType !== "WRONG_ITEM" &&
-                      !receiving.items.some((i) => i.product.id === discProductId)
-                    ) {
-                      setDiscProductId(receiving.items[0]?.product.id ?? "");
+                    if (nextType !== "WRONG_ITEM") {
+                      setDiscActualCatalogId("");
+                      setDiscActualProductName("");
                     }
                   }}
                   className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm"
@@ -877,6 +968,65 @@ export function ReceivingDetailClient({
                   ))}
                 </select>
               </div>
+              {discType === "WRONG_ITEM" ? (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="disc-actual-catalog">
+                      {messages.inbound.discFieldCatalogQuickPick}
+                    </Label>
+                    <select
+                      id="disc-actual-catalog"
+                      value={discActualCatalogId}
+                      onChange={(e) => {
+                        const pickedId = e.target.value;
+                        setDiscActualCatalogId(pickedId);
+                        if (!pickedId) return;
+                        const picked = catalogProducts.find(
+                          (p) => p.id === pickedId,
+                        );
+                        if (picked) {
+                          setDiscActualProductName(
+                            `${picked.sku} — ${picked.name}`,
+                          );
+                        }
+                      }}
+                      className="h-9 w-full rounded-md border border-input bg-input-bg px-3 text-sm"
+                    >
+                      <option value="">
+                        {messages.inbound.discCatalogQuickPickNone}
+                      </option>
+                      {catalogProducts
+                        .filter((p) => p.id !== discProductId)
+                        .map((prod) => (
+                          <option key={prod.id} value={prod.id}>
+                            {prod.sku} — {prod.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="disc-actual-product-name">
+                      {messages.inbound.discFieldActualProduct}
+                    </Label>
+                    <Input
+                      id="disc-actual-product-name"
+                      required
+                      minLength={2}
+                      maxLength={200}
+                      placeholder={
+                        messages.inbound.discFieldActualProductPlaceholder
+                      }
+                      value={discActualProductName}
+                      onChange={(e) => {
+                        setDiscActualProductName(e.target.value);
+                        if (discActualCatalogId) {
+                          setDiscActualCatalogId("");
+                        }
+                      }}
+                    />
+                  </div>
+                </>
+              ) : null}
               <div className="space-y-1.5">
                 <Label>{messages.inbound.discFieldExpected}</Label>
                 <Input
@@ -884,12 +1034,8 @@ export function ReceivingDetailClient({
                   step={discAllowDecimal ? "any" : "1"}
                   min="0"
                   required
-                  readOnly={discType !== "WRONG_ITEM"}
-                  className={
-                    discType !== "WRONG_ITEM"
-                      ? "bg-muted text-muted-foreground"
-                      : undefined
-                  }
+                  readOnly
+                  className="bg-muted text-muted-foreground"
                   value={discExpected}
                   onChange={(e) => setDiscExpected(e.target.value)}
                 />
@@ -919,7 +1065,11 @@ export function ReceivingDetailClient({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setShowDiscForm(false)}
+                  onClick={() => {
+                    setShowDiscForm(false);
+                    setDiscActualCatalogId("");
+                    setDiscActualProductName("");
+                  }}
                 >
                   {messages.common.cancel}
                 </Button>
@@ -1011,13 +1161,16 @@ export function ReceivingDetailClient({
                   latestExcess?.status === "APPROVED" &&
                   Math.abs(savedTotal - latestExcess.actualQty) <= 0.000001;
                 const isVerified = verifiedProductIds.has(item.product.id);
+                const lineUnsaved = isEditable && isLineUnsaved(item);
                 return (
                   <tr
                     key={item.id}
                     className={
                       highlightedProductId === item.product.id
                         ? "bg-accent/60"
-                        : undefined
+                        : lineUnsaved
+                          ? "bg-amber-500/5"
+                          : undefined
                     }
                   >
                     <td className="px-4 py-3">
@@ -1122,9 +1275,14 @@ export function ReceivingDetailClient({
                               {messages.inbound.rcvVerifyManual}
                             </Button>
                           )}
+                          {lineUnsaved ? (
+                            <Badge variant="outline" className="text-[10px]">
+                              {messages.inbound.rcvUnsavedBadge}
+                            </Badge>
+                          ) : null}
                           <Button
                             type="button"
-                            variant="outline"
+                            variant={lineUnsaved ? "default" : "outline"}
                             size="sm"
                             disabled={
                               !isVerified ||
@@ -1181,6 +1339,12 @@ export function ReceivingDetailClient({
                     </Badge>
                     <span className="font-mono text-xs">{d.product.sku}</span>
                   </div>
+                  {d.actualProductName ? (
+                    <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+                      {messages.inbound.discActualReceivedLabel}:{" "}
+                      {d.actualProductName}
+                    </p>
+                  ) : null}
                   <p className="mt-1 text-sm text-foreground">{d.description}</p>
                 </div>
                 <div className="text-xs text-muted-foreground sm:text-right">

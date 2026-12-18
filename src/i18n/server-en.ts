@@ -628,6 +628,10 @@ const SERVER_EXACT_EN: Record<string, string> = {
     "For a SHORTAGE discrepancy, actual quantity must be less than expected quantity.",
   "Untuk selisih WRONG_ITEM (barang salah), jumlah aktual harus lebih besar dari nol.":
     "For a WRONG_ITEM discrepancy, actual quantity must be greater than zero.",
+  "Untuk selisih WRONG_ITEM (barang salah), nama/SKU produk aktual yang diterima wajib diisi (minimal 2 karakter).":
+    "For a WRONG_ITEM discrepancy, the actual product name or SKU received is required (at least 2 characters).",
+  "Produk aktual yang diterima tidak boleh sama dengan produk yang diharapkan pada PO.":
+    "The actual product received cannot be the same as the expected product on the PO.",
 
   // --- Outbound (SO, DO, Picking, Checking, Packing, Shipment, POD) ---
   "Baris Sales Order tidak boleh duplikat dalam satu Delivery Order.":

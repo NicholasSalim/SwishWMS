@@ -66,6 +66,7 @@ export const createDiscrepancySchema = z.object({
   type: z.enum(DISCREPANCY_TYPE_VALUES),
   expectedQty: z.number().finite().nonnegative(),
   actualQty: z.number().finite().nonnegative(),
+  actualProductName: z.string().trim().max(200).optional().nullable(),
   description: z
     .string()
     .trim()

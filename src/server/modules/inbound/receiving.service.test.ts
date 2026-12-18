@@ -1049,4 +1049,110 @@ describe("receiving.service (receiving, discrepancies & GRN confirmation)", () =
       expect.objectContaining({ data: { status: "ARRIVED" } }),
     );
   });
+
+  it("enforces actualProductName on WRONG_ITEM discrepancies and persists it", async () => {
+    const baseDb = () => {
+      const createMock = vi.fn(
+        async ({
+          data,
+        }: {
+          data: { actualProductName: string | null; type: string };
+        }) => ({
+          id: "disc-wrong-1",
+          type: data.type,
+          status: "OPEN",
+        }),
+      );
+      const db = {
+        receiving: {
+          findUnique: vi.fn(async () => ({
+            id: "rcv-1",
+            code: "RCV-WH01-202612-0001",
+            warehouseId: "wh-1",
+            status: "IN_PROGRESS",
+            items: [{ productId: "prod-1", expectedBaseQty: 10 }],
+            discrepancies: [],
+          })),
+        },
+        product: {
+          findUnique: vi.fn(async () => ({
+            id: "prod-1",
+            sku: "SKU-001",
+            name: "Bolt M8",
+            baseUom: "PCS",
+          })),
+        },
+        $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+          fn({
+            discrepancy: { create: createMock },
+            auditLog: { create: vi.fn(async () => ({})) },
+          }),
+        ),
+      } as unknown as PrismaClient;
+      return { db, createMock };
+    };
+
+    // Missing actualProductName
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-1",
+          productId: "prod-1",
+          type: "WRONG_ITEM",
+          expectedQty: 10,
+          actualQty: 10,
+          description: "Supplier sent wrong bolts",
+        },
+        META,
+        baseDb().db,
+      ),
+    ).rejects.toThrow(AppError);
+
+    // Same product as expected
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-1",
+          productId: "prod-1",
+          type: "WRONG_ITEM",
+          expectedQty: 10,
+          actualQty: 10,
+          actualProductName: "SKU-001 — Bolt M8",
+          description: "Supplier sent wrong bolts",
+        },
+        META,
+        baseDb().db,
+      ),
+    ).rejects.toThrow(AppError);
+
+    // Valid WRONG_ITEM with distinct actualProductName and actualQty === expectedQty
+    const { db, createMock } = baseDb();
+    const created = await createDiscrepancy(
+      makeActor(),
+      {
+        receivingId: "rcv-1",
+        productId: "prod-1",
+        type: "WRONG_ITEM",
+        expectedQty: 10,
+        actualQty: 10,
+        actualProductName: "SKU-002 — Bolt M10",
+        description: "Supplier sent M10 bolts instead of M8",
+      },
+      META,
+      db,
+    );
+    expect(created.id).toBe("disc-wrong-1");
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: "WRONG_ITEM",
+          actualProductName: "SKU-002 — Bolt M10",
+          expectedQty: 10,
+          actualQty: 10,
+        }),
+      }),
+    );
+  });
 });

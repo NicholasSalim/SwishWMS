@@ -272,6 +272,7 @@ export async function getReceivingById(
       status: d.status,
       expectedQty: decimalToNumber(d.expectedQty),
       actualQty: decimalToNumber(d.actualQty),
+      actualProductName: d.actualProductName,
       description: d.description,
       resolutionNote: d.resolutionNote,
       product: d.product,
@@ -945,6 +946,7 @@ export async function listDiscrepancies(
       ? {
           OR: [
             { description: { contains: query.search, mode: "insensitive" } },
+            { actualProductName: { contains: query.search, mode: "insensitive" } },
             { product: { sku: { contains: query.search, mode: "insensitive" } } },
             { product: { name: { contains: query.search, mode: "insensitive" } } },
             { receiving: { code: { contains: query.search, mode: "insensitive" } } },
@@ -977,6 +979,7 @@ export async function listDiscrepancies(
       status: row.status,
       expectedQty: decimalToNumber(row.expectedQty),
       actualQty: decimalToNumber(row.actualQty),
+      actualProductName: row.actualProductName,
       description: row.description,
       resolutionNote: row.resolutionNote,
       warehouse: row.warehouse,
@@ -1034,7 +1037,7 @@ export async function createDiscrepancy(
 
   const product = await db.product.findUnique({
     where: { id: input.productId },
-    select: { id: true, baseUom: true },
+    select: { id: true, sku: true, name: true, baseUom: true },
   });
   if (!product) {
     throw validationError("Produk yang dilaporkan tidak ditemukan.");
@@ -1073,18 +1076,40 @@ export async function createDiscrepancy(
   const receivingItem = receiving.items?.find(
     (i) => i.productId === input.productId,
   );
-  if (input.type !== "WRONG_ITEM") {
-    if (!receivingItem) {
+  if (!receivingItem) {
+    throw validationError(
+      "Produk yang dilaporkan tidak termasuk dalam sesi penerimaan ini.",
+    );
+  }
+  const lineExpected = decimalToNumber(receivingItem.expectedBaseQty);
+  if (expectedQty !== lineExpected) {
+    throw validationError(
+      `Jumlah diharapkan (${expectedQty}) harus sesuai dengan jumlah diharapkan pada sesi penerimaan (${lineExpected}).`,
+    );
+  }
+
+  let normalizedActualProductName: string | null = null;
+  if (input.type === "WRONG_ITEM") {
+    const trimmedActual = (input.actualProductName ?? "").trim();
+    if (trimmedActual.length < 2) {
       throw validationError(
-        "Produk yang dilaporkan tidak termasuk dalam sesi penerimaan ini.",
+        "Untuk selisih WRONG_ITEM (barang salah), nama/SKU produk aktual yang diterima wajib diisi (minimal 2 karakter).",
       );
     }
-    const lineExpected = decimalToNumber(receivingItem.expectedBaseQty);
-    if (expectedQty !== lineExpected) {
+    const lowerActual = trimmedActual.toLowerCase();
+    const expectedSku = (product.sku ?? "").trim().toLowerCase();
+    const expectedName = (product.name ?? "").trim().toLowerCase();
+    const expectedCombined = `${expectedSku} — ${expectedName}`;
+    if (
+      (expectedSku && lowerActual === expectedSku) ||
+      (expectedName && lowerActual === expectedName) ||
+      (expectedSku && expectedName && lowerActual === expectedCombined)
+    ) {
       throw validationError(
-        `Jumlah diharapkan (${expectedQty}) harus sesuai dengan jumlah diharapkan pada sesi penerimaan (${lineExpected}).`,
+        "Produk aktual yang diterima tidak boleh sama dengan produk yang diharapkan pada PO.",
       );
     }
+    normalizedActualProductName = trimmedActual;
   }
 
   if (input.type === "SHORTAGE" && actualQty >= expectedQty) {
@@ -1166,6 +1191,7 @@ export async function createDiscrepancy(
         type: input.type,
         expectedQty,
         actualQty,
+        actualProductName: normalizedActualProductName,
         status: "OPEN",
         description: input.description,
         reportedById: actor.userId,
@@ -1186,6 +1212,9 @@ export async function createDiscrepancy(
           type: input.type,
           expectedQty,
           actualQty,
+          ...(normalizedActualProductName
+            ? { actualProductName: normalizedActualProductName }
+            : {}),
         },
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
