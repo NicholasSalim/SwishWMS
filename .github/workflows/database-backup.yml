@@ -1,0 +1,90 @@
+name: Daily Database Backup
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    # Runs every 24 hours at 17:00 UTC (00:00 WIB)
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: PostgreSQL Backup to GitHub Artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Validate backup secret
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ] && [ -z "$DIRECT_URL" ]; then
+            echo "::error::Missing repository secret. Configure BACKUP_DATABASE_URL (or DIRECT_URL) under Settings -> Secrets and variables -> Actions -> Repository secrets."
+            exit 1
+          fi
+
+      - name: Dump public schema with PostgreSQL 17 client
+        id: dump
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          DB_URL="${BACKUP_DATABASE_URL:-$DIRECT_URL}"
+          TIMESTAMP="$(date -u +%Y%m%d-%H%M%S)"
+          mkdir -p backups
+          DUMP_FILE="swishwms-${TIMESTAMP}.dump"
+
+          docker run --rm \
+            -e PGCONNECT_TIMEOUT=30 \
+            -v "${PWD}/backups:/backups" \
+            postgres:17-alpine \
+            pg_dump "$DB_URL" \
+              --schema=public \
+              --format=custom \
+              --compress=9 \
+              --no-owner \
+              --no-privileges \
+              --file="/backups/${DUMP_FILE}"
+
+          if [ ! -s "backups/${DUMP_FILE}" ]; then
+            echo "::error::Backup file is empty."
+            exit 1
+          fi
+
+          # Verify dump archive integrity before uploading
+          docker run --rm \
+            -v "${PWD}/backups:/backups:ro" \
+            postgres:17-alpine \
+            pg_restore --list "/backups/${DUMP_FILE}" > /dev/null
+
+          FINAL_FILE="${DUMP_FILE}"
+          if [ -n "${BACKUP_ENCRYPTION_PASSPHRASE}" ]; then
+            openssl enc -aes-256-cbc -pbkdf2 -salt \
+              -in "backups/${DUMP_FILE}" \
+              -out "backups/${DUMP_FILE}.enc" \
+              -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+            rm -f "backups/${DUMP_FILE}"
+            FINAL_FILE="${DUMP_FILE}.enc"
+          fi
+
+          FILE_SIZE="$(du -h "backups/${FINAL_FILE}" | cut -f1)"
+          echo "Created verified backup: ${FINAL_FILE} (${FILE_SIZE})"
+          echo "artifact_name=swishwms-db-backup-${TIMESTAMP}" >> "$GITHUB_OUTPUT"
+          echo "file_path=backups/${FINAL_FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload backup artifact (14-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.artifact_name }}
+          path: ${{ steps.dump.outputs.file_path }}
+          retention-days: 14
+          if-no-files-found: error
