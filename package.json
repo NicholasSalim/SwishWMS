@@ -41,7 +41,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
-    "@playwright/test": "^1.55.0",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.1.12",
     "@types/node": "^22.18.0",
     "@types/nodemailer": "^8.0.2",
