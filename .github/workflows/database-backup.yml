@@ -38,22 +38,60 @@ jobs:
           BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
           set -euo pipefail
-          DB_URL="${BACKUP_DATABASE_URL:-$DIRECT_URL}"
+          RAW_DB_URL="${BACKUP_DATABASE_URL:-$DIRECT_URL}"
+
+          # Strip Prisma-only query parameters (e.g. pgbouncer, connection_limit, schema)
+          # that libpq / pg_dump rejects as invalid URI query parameters.
+          CLEAN_DB_URL="$(RAW_DB_URL="$RAW_DB_URL" python3 - <<'PY'
+          import os
+          import sys
+          from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+          raw = os.environ["RAW_DB_URL"].strip()
+          parts = urlsplit(raw)
+          if parts.port == 6543:
+              print("::warning::Connection URL uses port 6543 (PgBouncer transaction pooler). If pg_dump fails, use the Session Pooler URL (port 5432) or direct Postgres URL.", file=sys.stderr)
+
+          prisma_only_params = {
+              "pgbouncer",
+              "connection_limit",
+              "pool_timeout",
+              "schema",
+              "statement_cache_size",
+          }
+          filtered_query = [
+              (k, v)
+              for k, v in parse_qsl(parts.query, keep_blank_values=True)
+              if k.lower() not in prisma_only_params
+          ]
+          cleaned = urlunsplit((
+              parts.scheme,
+              parts.netloc,
+              parts.path,
+              urlencode(filtered_query),
+              parts.fragment,
+          ))
+          print(cleaned)
+          PY
+          )"
+          echo "::add-mask::${CLEAN_DB_URL}"
+
           TIMESTAMP="$(date -u +%Y%m%d-%H%M%S)"
           mkdir -p backups
           DUMP_FILE="swishwms-${TIMESTAMP}.dump"
 
           docker run --rm \
             -e PGCONNECT_TIMEOUT=30 \
+            -e PG_DUMP_URL="${CLEAN_DB_URL}" \
             -v "${PWD}/backups:/backups" \
             postgres:17-alpine \
-            pg_dump "$DB_URL" \
+            sh -c 'pg_dump "$PG_DUMP_URL" \
               --schema=public \
               --format=custom \
               --compress=9 \
               --no-owner \
               --no-privileges \
-              --file="/backups/${DUMP_FILE}"
+              --file="/backups/'"${DUMP_FILE}"'"'
 
           if [ ! -s "backups/${DUMP_FILE}" ]; then
             echo "::error::Backup file is empty."
