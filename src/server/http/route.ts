@@ -2,6 +2,7 @@ import { cache } from "react";
 import { randomUUID } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import { z, ZodError } from "zod";
 import type { Locale } from "@/i18n/id";
 import {
@@ -247,6 +248,9 @@ export async function handleApiRoute(
         requestId,
         status,
         error: err,
+      });
+      Sentry.captureException(err, {
+        tags: { requestId, status: String(status) },
       });
     }
     const locale = await getRequestLocale();

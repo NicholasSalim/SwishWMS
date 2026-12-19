@@ -52,6 +52,7 @@ Jangan pernah memasukkan file `.env` atau kredensial ke Git. Konfigurasikan vari
 | `SESSION_INACTIVITY_HOURS` | Netlify (opsional) | Default `8` |
 | `SESSION_MAX_LIFETIME_HOURS` | Netlify (opsional) | Default `24` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Netlify | Kredensial SMTP (Brevo) untuk aktivasi akun & reset kata sandi |
+| `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Netlify (opsional) | DSN & environment Sentry untuk pelacakan error produksi (kosongkan di dev untuk menonaktifkan) |
 
 ## Deployment Produksi & Migrasi Terkontrol
 
@@ -64,6 +65,8 @@ Jangan pernah memasukkan file `.env` atau kredensial ke Git. Konfigurasikan vari
 - **Liveness**: `GET /api/health` → mengembalikan `200 OK` dengan `{ status: "ok", service: "swish-wms", timestamp }`.
 - **Readiness (Database)**: `GET /api/health?deep=true` → memverifikasi koneksi PostgreSQL (`SELECT 1`) dan mengembalikan `dbLatencyMs` (`503` jika database tidak terjangkau).
 - **Logging & Korelasi**: Setiap respons API menyertakan header `X-Request-Id`. Error 5xx dicatat sebagai JSON terstruktur (`src/server/logging/logger.ts`) dengan redaksi otomatis pada field sensitif (`password`, `token`, `cookie`, `secret`, `authorization`, `smtp`).
+- **Uptime Monitoring (UptimeRobot Free)**: Buat monitor HTTP(S) ke `https://<domain-anda>/api/health?deep=true` dengan interval 15–30 menit untuk memantau status aplikasi & PostgreSQL sekaligus mencegah auto-pause pada Supabase Free.
+- **Error Tracking (Sentry Free)**: Terintegrasi melalui `@sentry/nextjs` (`src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/app/global-error.tsx`, dan `handleApiRoute` untuk error 5xx). Cukup isi `NEXT_PUBLIC_SENTRY_DSN` (dan `SENTRY_DSN` / `SENTRY_ENVIRONMENT=production`) di Netlify Environment Variables untuk mengaktifkan pelaporan error otomatis dengan redaksi header/kredensial sensitif.
 
 ## Prosedur Backup & Pemulihan (Backup & Recovery)
 
