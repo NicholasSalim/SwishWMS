@@ -866,4 +866,84 @@ describe("Phase 5 inventory control services", () => {
       ),
     ).rejects.toThrow(/sedang dicadangkan/i);
   });
+
+  it("blocks linked CUSTOMER_RETURN from exceeding warehouse-wide dispatched cap after an unlinked return", async () => {
+    const mockDb = {
+      warehouse: {
+        findUnique: vi.fn(async () => ({
+          id: "wh-1",
+          code: "WH01",
+          timezone: "Asia/Jakarta",
+          isActive: true,
+        })),
+      },
+      location: {
+        findUnique: vi.fn(async () => ({
+          id: "loc-rcv",
+          warehouseId: "wh-1",
+          isActive: true,
+        })),
+      },
+      shipment: {
+        findUnique: vi.fn(async () => ({
+          id: "shp-1",
+          code: "SHP-001",
+          warehouseId: "wh-1",
+          status: "DISPATCHED",
+          deliveryOrder: {
+            salesOrderId: "so-1",
+            items: [{ productId: "prod-1", dispatchedBaseQty: 10 }],
+          },
+        })),
+      },
+      salesOrder: {
+        findUnique: vi.fn(async () => ({
+          id: "so-1",
+          code: "SO-001",
+          warehouseId: "wh-1",
+          status: "FULFILLED",
+          items: [{ productId: "prod-1", dispatchedBaseQty: 10 }],
+        })),
+      },
+      product: {
+        findMany: vi.fn(async () => [
+          { id: "prod-1", sku: "SKU-1", baseUom: "PCS" },
+        ]),
+      },
+      inventoryMovement: {
+        findMany: vi.fn(async () => [{ productId: "prod-1", qtyDelta: -10 }]),
+      },
+      returnOrderItem: {
+        // Shipment/SO linked queries return 0, but warehouse-wide query sees the prior 10-unit unlinked return
+        findMany: vi.fn(
+          async ({
+            where,
+          }: {
+            where?: { returnOrder?: { shipmentId?: string; OR?: unknown } };
+          }) => {
+            if (where?.returnOrder?.shipmentId || where?.returnOrder?.OR) {
+              return [];
+            }
+            return [{ productId: "prod-1", returnedBaseQty: 10 }];
+          },
+        ),
+      },
+    } as unknown as PrismaClient;
+
+    await expect(
+      createReturn(
+        makeActor(),
+        {
+          warehouseId: "wh-1",
+          type: "CUSTOMER_RETURN",
+          receivingLocationId: "loc-rcv",
+          shipmentId: "shp-1",
+          reason: "Duplicate return attempt via shipment link",
+          items: [{ productId: "prod-1", returnedBaseQty: 10 }],
+        },
+        META,
+        mockDb,
+      ),
+    ).rejects.toThrow(/melebihi total jumlah yang pernah dikirim/i);
+  });
 });

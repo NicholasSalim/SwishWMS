@@ -18,27 +18,32 @@ jobs:
     name: PostgreSQL Backup to GitHub Artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: production-backup
+    if: github.ref == 'refs/heads/main'
 
     steps:
-      - name: Validate backup secret
+      - name: Validate backup secrets
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
-          if [ -z "$BACKUP_DATABASE_URL" ] && [ -z "$DIRECT_URL" ]; then
-            echo "::error::Missing repository secret. Configure BACKUP_DATABASE_URL (or DIRECT_URL) under Settings -> Secrets and variables -> Actions -> Repository secrets."
+          if [ -z "$BACKUP_DATABASE_URL" ]; then
+            echo "::error::Missing environment secret BACKUP_DATABASE_URL. Configure a least-privilege read-only Postgres URL under Settings -> Environments -> production-backup."
+            exit 1
+          fi
+          if [ -z "$BACKUP_ENCRYPTION_PASSPHRASE" ]; then
+            echo "::error::Missing environment secret BACKUP_ENCRYPTION_PASSPHRASE. Unencrypted database dumps are prohibited; configure BACKUP_ENCRYPTION_PASSPHRASE under Settings -> Environments -> production-backup."
             exit 1
           fi
 
-      - name: Dump public schema with PostgreSQL 17 client
+      - name: Dump and encrypt public schema with PostgreSQL 17 client
         id: dump
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-          DIRECT_URL: ${{ secrets.DIRECT_URL }}
           BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
           set -euo pipefail
-          RAW_DB_URL="${BACKUP_DATABASE_URL:-$DIRECT_URL}"
+          RAW_DB_URL="${BACKUP_DATABASE_URL}"
 
           # Strip Prisma-only query parameters (e.g. pgbouncer, connection_limit, schema)
           # that libpq / pg_dump rejects as invalid URI query parameters.
@@ -80,9 +85,10 @@ jobs:
           mkdir -p backups
           DUMP_FILE="swishwms-${TIMESTAMP}.dump"
 
+          export PG_DUMP_URL="${CLEAN_DB_URL}"
           docker run --rm \
             -e PGCONNECT_TIMEOUT=30 \
-            -e PG_DUMP_URL="${CLEAN_DB_URL}" \
+            -e PG_DUMP_URL \
             -v "${PWD}/backups:/backups" \
             postgres:17-alpine \
             sh -c 'pg_dump "$PG_DUMP_URL" \
@@ -92,35 +98,39 @@ jobs:
               --no-owner \
               --no-privileges \
               --file="/backups/'"${DUMP_FILE}"'"'
+          unset PG_DUMP_URL
 
           if [ ! -s "backups/${DUMP_FILE}" ]; then
             echo "::error::Backup file is empty."
             exit 1
           fi
 
-          # Verify dump archive integrity before uploading
+          # Verify dump archive integrity before encrypting and uploading
           docker run --rm \
             -v "${PWD}/backups:/backups:ro" \
             postgres:17-alpine \
             pg_restore --list "/backups/${DUMP_FILE}" > /dev/null
 
-          FINAL_FILE="${DUMP_FILE}"
-          if [ -n "${BACKUP_ENCRYPTION_PASSPHRASE}" ]; then
-            openssl enc -aes-256-cbc -pbkdf2 -salt \
-              -in "backups/${DUMP_FILE}" \
-              -out "backups/${DUMP_FILE}.enc" \
-              -pass env:BACKUP_ENCRYPTION_PASSPHRASE
-            rm -f "backups/${DUMP_FILE}"
-            FINAL_FILE="${DUMP_FILE}.enc"
+          # Mandatory encryption (fail closed — never upload plaintext .dump)
+          ENCRYPTED_FILE="${DUMP_FILE}.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -in "backups/${DUMP_FILE}" \
+            -out "backups/${ENCRYPTED_FILE}" \
+            -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+          rm -f "backups/${DUMP_FILE}"
+
+          if [ ! -s "backups/${ENCRYPTED_FILE}" ]; then
+            echo "::error::Encrypted backup file is empty."
+            exit 1
           fi
 
-          FILE_SIZE="$(du -h "backups/${FINAL_FILE}" | cut -f1)"
-          echo "Created verified backup: ${FINAL_FILE} (${FILE_SIZE})"
+          FILE_SIZE="$(du -h "backups/${ENCRYPTED_FILE}" | cut -f1)"
+          echo "Created verified encrypted backup: ${ENCRYPTED_FILE} (${FILE_SIZE})"
           echo "artifact_name=swishwms-db-backup-${TIMESTAMP}" >> "$GITHUB_OUTPUT"
-          echo "file_path=backups/${FINAL_FILE}" >> "$GITHUB_OUTPUT"
+          echo "file_path=backups/${ENCRYPTED_FILE}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload backup artifact (14-day retention)
-        uses: actions/upload-artifact@v4
+      - name: Upload encrypted backup artifact (14-day retention)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.dump.outputs.artifact_name }}
           path: ${{ steps.dump.outputs.file_path }}

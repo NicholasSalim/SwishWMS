@@ -11,6 +11,10 @@ const REDACTED_KEY_PATTERN =
 const INLINE_SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/postgres(?:ql)?:\/\/[^@\s]+@/gi, "postgresql://[REDACTED]@"],
   [/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [REDACTED]"],
+  [
+    /([?&](?:token|access_token|reset_token|code|secret|password|api_key)=)[^&#\s]+/gi,
+    "$1[REDACTED]",
+  ],
 ];
 
 export function scrubSensitiveString(text: string): string {

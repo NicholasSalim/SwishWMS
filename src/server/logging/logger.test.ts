@@ -52,5 +52,10 @@ describe("logger redaction", () => {
     expect(scrubSensitiveString("Bearer secretToken123")).toBe(
       "Bearer [REDACTED]",
     );
+    expect(
+      scrubSensitiveString(
+        "https://wms.example.com/reset-password?token=abc123&lang=id",
+      ),
+    ).toBe("https://wms.example.com/reset-password?token=[REDACTED]&lang=id");
   });
 });

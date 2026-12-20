@@ -1155,4 +1155,66 @@ describe("receiving.service (receiving, discrepancies & GRN confirmation)", () =
       }),
     );
   });
+
+  it("blocks reverseGrn when another active InboundDelivery already exists on the same PO", async () => {
+    const manager = makeActor({
+      userId: "user-mgr",
+      roles: ["WAREHOUSE_MANAGER"],
+      permissions: new Set(["grn:reverse"]),
+    });
+
+    const txWithActiveDelivery = {
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-1",
+          code: "RCV-WH01-202612-0001",
+          warehouseId: "wh-1",
+          inboundDeliveryId: "del-1",
+          receivingLocationId: "loc-rcv",
+          quarantineLocationId: null,
+          status: "CONFIRMED",
+          grn: { id: "grn-1", code: "GRN-WH01-202612-0001" },
+          items: [
+            {
+              id: "ri-1",
+              purchaseOrderItemId: "poi-1",
+              productId: "prod-1",
+              goodBaseQty: 4,
+              quarantineBaseQty: 0,
+            },
+          ],
+          inboundDelivery: {
+            id: "del-1",
+            status: "COMPLETED",
+            purchaseOrder: {
+              id: "po-1",
+              status: "PARTIALLY_RECEIVED",
+              items: [{ id: "poi-1", orderedBaseQty: 10, receivedBaseQty: 4 }],
+            },
+          },
+        })),
+      },
+      inboundDelivery: {
+        findFirst: vi.fn(async () => ({
+          id: "del-2",
+          code: "INB-WH01-202612-0002",
+        })),
+      },
+    };
+
+    await expect(
+      reverseGrn(
+        manager,
+        "rcv-1",
+        { reason: "Salah jumlah terima" },
+        META,
+        {
+          $transaction: vi.fn(
+            async (fn: (tx: typeof txWithActiveDelivery) => Promise<unknown>) =>
+              fn(txWithActiveDelivery),
+          ),
+        } as unknown as PrismaClient,
+      ),
+    ).rejects.toThrow(/kedatangan aktif lain/i);
+  });
 });

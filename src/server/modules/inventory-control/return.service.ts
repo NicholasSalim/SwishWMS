@@ -33,7 +33,7 @@ import {
   type ReturnDispositionValue,
 } from "./inventory-control.schema";
 
-async function assertUnlinkedCustomerReturnCap(
+async function assertWarehouseCustomerReturnCap(
   reader: PrismaClient,
   warehouseId: string,
   productIds: string[],
@@ -369,6 +369,7 @@ export async function createReturn(
     throw validationError("Lokasi penerimaan retur tidak valid pada gudang ini.");
   }
 
+  let effectiveSalesOrderId: string | null = input.salesOrderId || null;
   let linkedSalesOrderItems: Array<{
     productId: string;
     dispatchedBaseQty: Prisma.Decimal | number | string;
@@ -378,9 +379,51 @@ export async function createReturn(
     dispatchedBaseQty: Prisma.Decimal | number | string;
   }> | null = null;
 
-  if (input.salesOrderId) {
+  if (input.shipmentId) {
+    const shp = await db.shipment.findUnique({
+      where: { id: input.shipmentId },
+      select: {
+        id: true,
+        code: true,
+        warehouseId: true,
+        status: true,
+        deliveryOrder: {
+          select: {
+            salesOrderId: true,
+            items: { select: { productId: true, dispatchedBaseQty: true } },
+          },
+        },
+      },
+    });
+    if (!shp || shp.warehouseId !== warehouse.id) {
+      throw validationError(
+        "Pengiriman referensi tidak ditemukan pada gudang ini.",
+      );
+    }
+    if (
+      shp.status !== "DISPATCHED" &&
+      shp.status !== "DELIVERED" &&
+      shp.status !== "PARTIALLY_DELIVERED"
+    ) {
+      throw validationError(
+        `Pengiriman ${shp.code} belum diposting dispatch sehingga tidak dapat diretur.`,
+      );
+    }
+    const shipmentSoId = shp.deliveryOrder.salesOrderId;
+    if (effectiveSalesOrderId && shipmentSoId && shipmentSoId !== effectiveSalesOrderId) {
+      throw validationError(
+        "Pengiriman referensi tidak sesuai dengan Sales Order yang dipilih.",
+      );
+    }
+    if (!effectiveSalesOrderId && shipmentSoId) {
+      effectiveSalesOrderId = shipmentSoId;
+    }
+    linkedShipmentItems = shp.deliveryOrder.items;
+  }
+
+  if (effectiveSalesOrderId) {
     const so = await db.salesOrder.findUnique({
-      where: { id: input.salesOrderId },
+      where: { id: effectiveSalesOrderId },
       select: {
         id: true,
         code: true,
@@ -405,37 +448,6 @@ export async function createReturn(
       );
     }
     linkedSalesOrderItems = so.items;
-  }
-  if (input.shipmentId) {
-    const shp = await db.shipment.findUnique({
-      where: { id: input.shipmentId },
-      select: {
-        id: true,
-        code: true,
-        warehouseId: true,
-        status: true,
-        deliveryOrder: {
-          select: {
-            items: { select: { productId: true, dispatchedBaseQty: true } },
-          },
-        },
-      },
-    });
-    if (!shp || shp.warehouseId !== warehouse.id) {
-      throw validationError(
-        "Pengiriman referensi tidak ditemukan pada gudang ini.",
-      );
-    }
-    if (
-      shp.status !== "DISPATCHED" &&
-      shp.status !== "DELIVERED" &&
-      shp.status !== "PARTIALLY_DELIVERED"
-    ) {
-      throw validationError(
-        `Pengiriman ${shp.code} belum diposting dispatch sehingga tidak dapat diretur.`,
-      );
-    }
-    linkedShipmentItems = shp.deliveryOrder.items;
   }
   if (input.customerId) {
     const cust = await db.customer.findUnique({
@@ -482,9 +494,12 @@ export async function createReturn(
     };
   });
 
-  // Up-front business validation: prevent returning items that were never dispatched / never in stock
-  if (input.type === "CUSTOMER_RETURN") {
-    if (linkedShipmentItems) {
+  const warehouseId = warehouse.id;
+
+  // Cumulative cap check: shipment cap (if linked), SO cap (if linked or derived from shipment),
+  // AND warehouse-wide dispatched cap across all linked + unlinked customer returns.
+  async function assertCustomerReturnCaps(reader: PrismaClient) {
+    if (linkedShipmentItems && input.shipmentId && reader.returnOrderItem?.findMany) {
       const dispatchedMap = new Map<string, number>();
       for (const it of linkedShipmentItems) {
         dispatchedMap.set(
@@ -495,10 +510,10 @@ export async function createReturn(
           ),
         );
       }
-      const existingRetItems = await db.returnOrderItem.findMany({
+      const existingRetItems = await reader.returnOrderItem.findMany({
         where: {
           returnOrder: {
-            shipmentId: input.shipmentId!,
+            shipmentId: input.shipmentId,
             status: { not: "CANCELLED" },
           },
           productId: { in: productIds },
@@ -531,7 +546,9 @@ export async function createReturn(
           );
         }
       }
-    } else if (linkedSalesOrderItems) {
+    }
+
+    if (linkedSalesOrderItems && effectiveSalesOrderId && reader.returnOrderItem?.findMany) {
       const dispatchedMap = new Map<string, number>();
       for (const it of linkedSalesOrderItems) {
         dispatchedMap.set(
@@ -542,11 +559,18 @@ export async function createReturn(
           ),
         );
       }
-      const existingRetItems = await db.returnOrderItem.findMany({
+      const existingRetItems = await reader.returnOrderItem.findMany({
         where: {
           returnOrder: {
-            salesOrderId: input.salesOrderId!,
             status: { not: "CANCELLED" },
+            OR: [
+              { salesOrderId: effectiveSalesOrderId },
+              {
+                shipment: {
+                  deliveryOrder: { salesOrderId: effectiveSalesOrderId },
+                },
+              },
+            ],
           },
           productId: { in: productIds },
         },
@@ -578,15 +602,20 @@ export async function createReturn(
           );
         }
       }
-    } else {
-      await assertUnlinkedCustomerReturnCap(
-        db,
-        warehouse.id,
-        productIds,
-        requestedByProduct,
-        productMap,
-      );
     }
+
+    await assertWarehouseCustomerReturnCap(
+      reader,
+      warehouseId,
+      productIds,
+      requestedByProduct,
+      productMap,
+    );
+  }
+
+  // Up-front business validation: prevent returning items that were never dispatched / never in stock
+  if (input.type === "CUSTOMER_RETURN") {
+    await assertCustomerReturnCaps(db);
   } else {
     // SUPPLIER_RETURN: verify product exists in warehouse on-hand stock
     // (exclude STAGED / IN_TRANSIT stock belonging to outbound fulfillment or transit)
@@ -621,19 +650,20 @@ export async function createReturn(
   }
 
   return db.$transaction(async (tx) => {
-    // Serialize concurrent return creations against the same shipment / sales order / warehouse
+    // Serialize concurrent return creations against warehouse (canonical lock order:
+    // warehouses -> sales_orders -> shipments) so linked and unlinked returns cannot race.
     if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "warehouses" WHERE "id" = ${warehouse.id} FOR UPDATE
+      `;
+      if (effectiveSalesOrderId) {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "sales_orders" WHERE "id" = ${effectiveSalesOrderId} FOR UPDATE
+        `;
+      }
       if (input.shipmentId) {
         await tx.$queryRaw<Array<{ id: string }>>`
           SELECT "id" FROM "shipments" WHERE "id" = ${input.shipmentId} FOR UPDATE
-        `;
-      } else if (input.salesOrderId) {
-        await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT "id" FROM "sales_orders" WHERE "id" = ${input.salesOrderId} FOR UPDATE
-        `;
-      } else {
-        await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT "id" FROM "warehouses" WHERE "id" = ${warehouse.id} FOR UPDATE
         `;
       }
     }
@@ -641,105 +671,7 @@ export async function createReturn(
     // Re-verify returnable quantities / on-hand stock inside the lock to eliminate TOCTOU races
     const reader = tx as unknown as PrismaClient;
     if (input.type === "CUSTOMER_RETURN") {
-      if (linkedShipmentItems && reader.returnOrderItem?.findMany) {
-        const dispatchedMap = new Map<string, number>();
-        for (const it of linkedShipmentItems) {
-          dispatchedMap.set(
-            it.productId,
-            roundQty(
-              (dispatchedMap.get(it.productId) ?? 0) +
-                decimalToNumber(it.dispatchedBaseQty),
-            ),
-          );
-        }
-        const freshRetItems = await reader.returnOrderItem.findMany({
-          where: {
-            returnOrder: {
-              shipmentId: input.shipmentId!,
-              status: { not: "CANCELLED" },
-            },
-            productId: { in: productIds },
-          },
-          select: { productId: true, returnedBaseQty: true },
-        });
-        const alreadyMap = new Map<string, number>();
-        for (const r of freshRetItems) {
-          alreadyMap.set(
-            r.productId,
-            roundQty(
-              (alreadyMap.get(r.productId) ?? 0) +
-                decimalToNumber(r.returnedBaseQty),
-            ),
-          );
-        }
-        for (const [prodId, reqQty] of requestedByProduct.entries()) {
-          const sku = productMap.get(prodId)?.sku ?? prodId;
-          const maxRet = roundQty(
-            Math.max(
-              0,
-              (dispatchedMap.get(prodId) ?? 0) - (alreadyMap.get(prodId) ?? 0),
-            ),
-          );
-          if (reqQty > maxRet) {
-            throw validationError(
-              `Jumlah retur ${sku} (${reqQty}) melebihi sisa jumlah terkirim yang dapat diretur (${maxRet}).`,
-            );
-          }
-        }
-      } else if (linkedSalesOrderItems && reader.returnOrderItem?.findMany) {
-        const dispatchedMap = new Map<string, number>();
-        for (const it of linkedSalesOrderItems) {
-          dispatchedMap.set(
-            it.productId,
-            roundQty(
-              (dispatchedMap.get(it.productId) ?? 0) +
-                decimalToNumber(it.dispatchedBaseQty),
-            ),
-          );
-        }
-        const freshRetItems = await reader.returnOrderItem.findMany({
-          where: {
-            returnOrder: {
-              salesOrderId: input.salesOrderId!,
-              status: { not: "CANCELLED" },
-            },
-            productId: { in: productIds },
-          },
-          select: { productId: true, returnedBaseQty: true },
-        });
-        const alreadyMap = new Map<string, number>();
-        for (const r of freshRetItems) {
-          alreadyMap.set(
-            r.productId,
-            roundQty(
-              (alreadyMap.get(r.productId) ?? 0) +
-                decimalToNumber(r.returnedBaseQty),
-            ),
-          );
-        }
-        for (const [prodId, reqQty] of requestedByProduct.entries()) {
-          const sku = productMap.get(prodId)?.sku ?? prodId;
-          const maxRet = roundQty(
-            Math.max(
-              0,
-              (dispatchedMap.get(prodId) ?? 0) - (alreadyMap.get(prodId) ?? 0),
-            ),
-          );
-          if (reqQty > maxRet) {
-            throw validationError(
-              `Jumlah retur ${sku} (${reqQty}) melebihi sisa jumlah terkirim pada Sales Order (${maxRet}).`,
-            );
-          }
-        }
-      } else if (!linkedShipmentItems && !linkedSalesOrderItems) {
-        await assertUnlinkedCustomerReturnCap(
-          reader,
-          warehouse.id,
-          productIds,
-          requestedByProduct,
-          productMap,
-        );
-      }
+      await assertCustomerReturnCaps(reader);
     }
 
     const seq = await nextDocumentCode(
@@ -758,7 +690,7 @@ export async function createReturn(
         warehouseId: warehouse.id,
         type: input.type,
         status: "REGISTERED",
-        salesOrderId: input.salesOrderId || null,
+        salesOrderId: effectiveSalesOrderId,
         shipmentId: input.shipmentId || null,
         customerId: input.customerId || null,
         supplierId: input.supplierId || null,

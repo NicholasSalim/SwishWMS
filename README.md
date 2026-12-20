@@ -71,23 +71,25 @@ Jangan pernah memasukkan file `.env` atau kredensial ke Git. Konfigurasikan vari
 ## Prosedur Backup & Pemulihan (Backup & Recovery)
 
 1. **Backup Otomatis Harian (GitHub Actions Artifacts)**:
-   - Workflow `.github/workflows/database-backup.yml` otomatis berjalan setiap 24 jam pukul **00:00 WIB** (`17:00 UTC`) dan juga dapat dipicu manual via tombol **Run workflow**.
-   - Menggunakan `pg_dump` (skema `public`, format custom terkompresi) dengan verifikasi integritas (`pg_restore --list`) dan menyimpan artefak selama **14 hari**.
-   - Konfigurasikan **Repository Secret** `BACKUP_DATABASE_URL` (atau `DIRECT_URL`) di GitHub (`Settings → Secrets and variables → Actions → Repository secrets`) menggunakan Supabase Session Pooler / direct Postgres URL. Opsional: tambahkan `BACKUP_ENCRYPTION_PASSPHRASE` untuk mengenkripsi file `.dump` menjadi `.dump.enc` (AES-256).
+   - Workflow `.github/workflows/database-backup.yml` otomatis berjalan setiap 24 jam pukul **00:00 WIB** (`17:00 UTC`) pada branch `main` dan juga dapat dipicu manual via tombol **Run workflow** (dibatasi pada `refs/heads/main` dan GitHub Environment `production-backup`).
+   - Menggunakan `pg_dump` (skema `public`, format custom terkompresi) dengan verifikasi integritas (`pg_restore --list`), enkripsi wajib AES-256-CBC PBKDF2 (`-iter 600000`), dan menyimpan artefak `.dump.enc` selama **14 hari**.
+   - Konfigurasikan **GitHub Environment** `production-backup` (batasi deployment branch hanya ke `main`, tanpa required reviewers agar jadwal harian otomatis tetap berjalan) dan tambahkan kedua **Environment Secrets** wajib berikut:
+     - `BACKUP_DATABASE_URL`: connection string PostgreSQL read-only khusus backup (Supabase Session Pooler / direct Postgres URL).
+     - `BACKUP_ENCRYPTION_PASSPHRASE`: passphrase enkripsi kuat (wajib — workflow akan gagal jika kosong agar dump plaintext tidak pernah diunggah).
    - *(Opsional untuk skala produksi tinggi)*: Aktifkan Supabase Pro Daily Backups / Point-in-Time Recovery (PITR).
 2. **Backup Manual Pra-Migrasi**:
    ```bash
    pg_dump "$DIRECT_URL" --schema=public --format=custom --compress=9 --no-owner --no-privileges --file="swishwms-$(date +%Y%m%d-%H%M).dump"
    ```
 3. **Uji Pemulihan (Restoration Drill)** ke database staging secara berkala:
-   - Unduh artefak `.dump` terbaru dari tab **GitHub Actions → Daily Database Backup**.
-   - Jika terenkripsi (`.dump.enc`), dekripsi terlebih dahulu:
+   - Unduh artefak `.dump.enc` terbaru dari tab **GitHub Actions → Daily Database Backup**.
+   - Dekripsi file backup:
      ```bash
-     openssl enc -d -aes-256-cbc -pbkdf2 -in swishwms-YYYYMMDD-HHMMSS.dump.enc -out swishwms.dump
+     openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in swishwms-YYYYMMDD-HHMMSS.dump.enc -out swishwms.dump
      ```
    - Jalankan restore ke database staging:
      ```bash
-     pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$STAGING_DIRECT_URL" swishwms-YYYYMMDD-HHMMSS.dump
+     pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$STAGING_DIRECT_URL" swishwms.dump
      pnpm exec prisma migrate status
      ```
    Verifikasi integritas ledger setelah restore: periksa total `inventory_balances` dan `inventory_movements` serta akses `/api/health?deep=true`.
