@@ -123,6 +123,7 @@ export function ConfirmDialogProvider({
 
             <div className="mt-6 flex items-center justify-end gap-2">
               <Button
+                autoFocus={Boolean(pending.options.destructive)}
                 type="button"
                 variant="outline"
                 size="sm"
@@ -131,7 +132,7 @@ export function ConfirmDialogProvider({
                 {pending.options.cancelLabel ?? messages.common.cancel}
               </Button>
               <Button
-                autoFocus
+                autoFocus={!pending.options.destructive}
                 type="button"
                 variant={pending.options.destructive ? "destructive" : "default"}
                 size="sm"

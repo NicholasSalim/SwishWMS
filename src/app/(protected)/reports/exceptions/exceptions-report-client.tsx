@@ -128,6 +128,38 @@ export function ExceptionsReportClient({
     toast.success(messages.toasts.csvExported);
   }
 
+  function handleExportDiscrepanciesCsv() {
+    if (!data || data.discrepancies.length === 0) return;
+    downloadCsv(
+      `exceptions-discrepancies-p${data.discrepancyPagination.page}.csv`,
+      [
+        "Type",
+        "Warehouse",
+        "SKU",
+        "Product",
+        "Expected Qty",
+        "Actual Qty",
+        "UoM",
+        "Status",
+        "Reported By",
+        "Created (WIB)",
+      ],
+      data.discrepancies.map((d) => [
+        d.type,
+        d.warehouseCode,
+        d.product.sku,
+        d.product.name,
+        d.expectedQty,
+        d.actualQty,
+        d.product.baseUom,
+        d.status,
+        d.reportedBy,
+        formatDateTimeId(d.createdAt),
+      ]),
+    );
+    toast.success(messages.toasts.csvExported);
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -328,7 +360,9 @@ export function ExceptionsReportClient({
                                 : "secondary"
                           }
                         >
-                          {adj.status}
+                          {messages.inventoryControl.adjStatusLabels[
+                            adj.status as keyof typeof messages.inventoryControl.adjStatusLabels
+                          ] ?? adj.status}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">
@@ -361,10 +395,21 @@ export function ExceptionsReportClient({
 
       {/* Recent Discrepancies */}
       <Card>
-        <CardHeader className="border-b border-border py-3">
+        <CardHeader className="flex flex-row items-center justify-between border-b border-border py-3">
           <h2 className="text-sm font-medium">
             {messages.reports.exceptions.discrepanciesTableTitle}
           </h2>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="print:hidden"
+            disabled={!data || data.discrepancies.length === 0}
+            onClick={handleExportDiscrepanciesCsv}
+          >
+            <Download className="mr-1.5 h-3.5 w-3.5" />
+            {messages.reports.actions.exportCsv}
+          </Button>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
@@ -405,7 +450,11 @@ export function ExceptionsReportClient({
                   {data.discrepancies.map((d) => (
                     <tr key={d.id} className="hover:bg-muted/30">
                       <td className="px-4 py-3">
-                        <Badge variant="outline">{d.type}</Badge>
+                        <Badge variant="outline">
+                          {messages.inbound.discTypeLabels[
+                            d.type as keyof typeof messages.inbound.discTypeLabels
+                          ] ?? d.type}
+                        </Badge>
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-mono text-xs font-medium">
@@ -429,7 +478,9 @@ export function ExceptionsReportClient({
                                 : "secondary"
                           }
                         >
-                          {d.status}
+                          {messages.inbound.discStatusLabels[
+                            d.status as keyof typeof messages.inbound.discStatusLabels
+                          ] ?? d.status}
                         </Badge>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground tabular-nums">

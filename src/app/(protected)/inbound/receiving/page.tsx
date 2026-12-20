@@ -1,17 +1,13 @@
 import { requirePageSession, getAssignedWarehouses } from "@/server/http/page";
 import { ServerAlert } from "@/components/ui/server-alert";
+import { canAccessInboundTab } from "@/lib/navigation-access";
 import { hasPermission } from "@/server/security/rbac";
 import { ReceivingListClient } from "./receiving-list-client";
 
 export default async function ReceivingListPage() {
   const session = await requirePageSession();
 
-  const canRead =
-    hasPermission(session.actor, "receiving:execute") ||
-    hasPermission(session.actor, "grn:confirm") ||
-    hasPermission(session.actor, "po:read") ||
-    hasPermission(session.actor, "discrepancy:investigate") ||
-    hasPermission(session.actor, "discrepancy:approve");
+  const canRead = canAccessInboundTab(session.actor.permissions, "receiving");
 
   if (!canRead) {
     return (

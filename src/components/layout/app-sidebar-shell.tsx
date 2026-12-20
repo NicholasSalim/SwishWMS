@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { SwishLogo } from "@/components/ui/swish-logo";
+import { useToast } from "@/components/ui/toast";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { cn } from "@/lib/utils";
 
 interface AppSidebarShellProps {
@@ -73,6 +75,8 @@ export function AppSidebarShell({
   const pathname = usePathname();
   const router = useRouter();
   const { theme, setTheme, locale, setLocale, messages } = useAppPreferences();
+  const toast = useToast();
+  const { submitting: loggingOut, run: runLogout } = useSubmitLock();
 
   // Desktop starts expanded; mobile starts squeezed (compact icon rail).
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
@@ -81,7 +85,6 @@ export function AppSidebarShell({
   const [openSubmenu, setOpenSubmenu] = useState<"theme" | "language" | null>(
     null,
   );
-  const [loggingOut, setLoggingOut] = useState(false);
 
   const accountRef = useRef<HTMLDivElement | null>(null);
 
@@ -123,14 +126,24 @@ export function AppSidebarShell({
   }, [accountOpen]);
 
   async function handleLogout() {
-    setLoggingOut(true);
-    try {
-      await fetch("/api/v1/auth/logout", { method: "POST" });
-      router.push("/login");
-      router.refresh();
-    } finally {
-      setLoggingOut(false);
-    }
+    await runLogout(
+      async () => {
+        try {
+          const res = await fetch("/api/v1/auth/logout", { method: "POST" });
+          if (!res.ok) {
+            toast.error(messages.common.networkError);
+            return false;
+          }
+          router.push("/login");
+          router.refresh();
+          return true;
+        } catch {
+          toast.error(messages.common.networkError);
+          return false;
+        }
+      },
+      { keepLockedOnSuccess: true },
+    );
   }
 
   const navItems = [

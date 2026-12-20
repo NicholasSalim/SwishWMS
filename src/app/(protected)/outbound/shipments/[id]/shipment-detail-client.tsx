@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -112,6 +112,17 @@ export function ShipmentDetailClient({
   const [podNotes, setPodNotes] = useState("");
   const [scanNotice, setScanNotice] = useState<string | null>(null);
 
+  // Refresh default receivedAt when shipment transitions to DISPATCHED so POD submission
+  // never fails with a stale pre-dispatch timestamp.
+  useEffect(() => {
+    if (s.status !== "DISPATCHED") return;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    setReceivedAt(
+      `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    );
+  }, [s.status, s.dispatchedAt]);
+
   const allPackagesVerified =
     s.deliveryOrder.packages.length > 0 &&
     s.deliveryOrder.packages.every((p) => p.verifiedAt !== null);
@@ -186,6 +197,11 @@ export function ShipmentDetailClient({
 
   async function handleRecordPod(e: React.FormEvent) {
     e.preventDefault();
+    const parsedReceivedAt = new Date(receivedAt);
+    if (!receivedAt || Number.isNaN(parsedReceivedAt.getTime())) {
+      toast.error(messages.outbound.shipPodError);
+      return;
+    }
     await runLock(async () => {
       try {
         const res = await fetch(`/api/v1/shipments/${s.id}/pod`, {
@@ -198,7 +214,7 @@ export function ShipmentDetailClient({
             status: podStatus,
             recipientName: recipientName.trim(),
             recipientTitle: recipientTitle.trim() || null,
-            receivedAt: new Date(receivedAt).toISOString(),
+            receivedAt: parsedReceivedAt.toISOString(),
             notes: podNotes.trim() || null,
           }),
         });

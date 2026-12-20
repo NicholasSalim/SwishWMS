@@ -51,6 +51,7 @@ export function BarcodeScannerInput({
   } | null>(null);
 
   const lastScanRef = useRef<{ code: string; at: number } | null>(null);
+  const busyRef = useRef(false);
   const onScanMatchRef = useRef(onScanMatch);
   onScanMatchRef.current = onScanMatch;
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -86,6 +87,7 @@ export function BarcodeScannerInput({
 
   const submitCode = useCallback(
     async (rawCode: string) => {
+      if (busyRef.current) return;
       const trimmed = rawCode.trim();
       if (!trimmed) return;
 
@@ -103,6 +105,7 @@ export function BarcodeScannerInput({
       }
       lastScanRef.current = { code: trimmed, at: now };
 
+      busyRef.current = true;
       setBusy(true);
       setFeedback(null);
       try {
@@ -156,6 +159,7 @@ export function BarcodeScannerInput({
       } catch {
         setFeedback({ variant: "error", text: messages.common.networkError });
       } finally {
+        busyRef.current = false;
         setBusy(false);
       }
     },

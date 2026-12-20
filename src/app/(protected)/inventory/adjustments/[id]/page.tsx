@@ -38,7 +38,10 @@ export default async function AdjustmentDetailPage({
         createdAt: adjustment.createdAt.toISOString(),
       }}
       canCreate={hasPermission(session.actor, "inventory.adjustment:create")}
-      canApprove={hasPermission(session.actor, "inventory.adjustment:approve")}
+      canApprove={
+        hasPermission(session.actor, "inventory.adjustment:approve") &&
+        adjustment.canActorApproveBySoD
+      }
     />
   );
 }

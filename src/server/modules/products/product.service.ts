@@ -600,6 +600,8 @@ export async function setProductActive(
       openStockCountItem,
       openReturnItem,
       openAdjustmentItem,
+      openDiscrepancy,
+      openReceivingItem,
     ] = await Promise.all([
       db.inventoryBalance.findFirst({
         where: {
@@ -670,6 +672,21 @@ export async function setProductActive(
         },
         select: { id: true },
       }),
+      db.discrepancy?.findFirst
+        ? db.discrepancy.findFirst({
+            where: { productId, status: "OPEN" },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      db.receivingItem?.findFirst
+        ? db.receivingItem.findFirst({
+            where: {
+              productId,
+              receiving: { status: "IN_PROGRESS" },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
     ]);
 
     if (activeStock) {
@@ -690,7 +707,9 @@ export async function setProductActive(
       openTransferItem ||
       openStockCountItem ||
       openReturnItem ||
-      openAdjustmentItem
+      openAdjustmentItem ||
+      openDiscrepancy ||
+      openReceivingItem
     ) {
       throw validationError(
         "Produk tidak dapat dinonaktifkan karena masih digunakan oleh pesanan atau tugas operasional yang aktif.",

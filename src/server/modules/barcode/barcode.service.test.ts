@@ -24,7 +24,7 @@ describe("barcode.service", () => {
   it("identifies a registered product barcode and validates expectedProductId", async () => {
     const mockDb = {
       productBarcode: {
-        findUnique: vi.fn(async () => ({
+        findFirst: vi.fn(async () => ({
           code: "8990001000011",
           barcodeType: "EAN13",
           uomCode: "PCS",
@@ -74,7 +74,7 @@ describe("barcode.service", () => {
 
   it("identifies a warehouse location and rejects wrong location type", async () => {
     const mockDb = {
-      productBarcode: { findUnique: vi.fn(async () => null) },
+      productBarcode: { findFirst: vi.fn(async () => null) },
       product: { findFirst: vi.fn(async () => null) },
       location: {
         findFirst: vi.fn(async () => ({
@@ -106,7 +106,7 @@ describe("barcode.service", () => {
 
   it("returns UNKNOWN_BARCODE and enforces barcode:scan permission & warehouse scope", async () => {
     const emptyDb = {
-      productBarcode: { findUnique: vi.fn(async () => null) },
+      productBarcode: { findFirst: vi.fn(async () => null) },
       product: { findFirst: vi.fn(async () => null) },
       location: { findFirst: vi.fn(async () => null) },
     } as unknown as PrismaClient;
@@ -140,7 +140,7 @@ describe("barcode.service", () => {
 
   it("identifies a shipping package and rejects packages from another Delivery Order", async () => {
     const pkgDb = {
-      productBarcode: { findUnique: vi.fn(async () => null) },
+      productBarcode: { findFirst: vi.fn(async () => null) },
       product: { findFirst: vi.fn(async () => null) },
       location: { findFirst: vi.fn(async () => null) },
       package: {

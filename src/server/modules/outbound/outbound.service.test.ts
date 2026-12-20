@@ -6,6 +6,7 @@ import {
   approveSalesOrder,
   cancelSalesOrder,
   createSalesOrder,
+  getSalesOrderById,
   reserveSalesOrderStock,
   updateSalesOrder,
 } from "./so.service";
@@ -650,5 +651,93 @@ describe("outbound so.service", () => {
     await expect(
       cancelSalesOrder(makeActor(), "so-1", META, mockDb),
     ).rejects.toThrow(/sudah memiliki barang terkirim/i);
+  });
+
+  it("computes freeReservedBaseQty on getSalesOrderById by subtracting open picking allocations", async () => {
+    const mockDb = {
+      salesOrder: {
+        findUnique: vi.fn(async () => ({
+          id: "so-1",
+          code: "SO-WH01-202612-0005",
+          warehouseId: "wh-1",
+          status: "APPROVED",
+          expectedDate: null,
+          customerPoRef: null,
+          notes: null,
+          warehouse: { id: "wh-1", code: "WH01", name: "Gudang Utama" },
+          customer: {
+            id: "cust-1",
+            code: "CUST-1",
+            name: "PT Customer",
+            contactName: null,
+            phone: null,
+            address: null,
+          },
+          createdBy: { id: "user-1", employeeCode: "EMP-1", fullName: "Admin" },
+          approvedBy: { id: "user-2", employeeCode: "EMP-2", fullName: "Mgr" },
+          approvedAt: new Date("2026-12-10T00:00:00Z"),
+          cancelledAt: null,
+          createdAt: new Date("2026-12-10T00:00:00Z"),
+          updatedAt: new Date("2026-12-10T00:00:00Z"),
+          items: [
+            {
+              id: "soi-1",
+              productId: "prod-1",
+              orderedQty: 10,
+              uomCode: "PCS",
+              conversionFactor: 1,
+              orderedBaseQty: 10,
+              reservedBaseQty: 10,
+              dispatchedBaseQty: 0,
+              product: {
+                id: "prod-1",
+                sku: "SKU-1",
+                name: "Item 1",
+                baseUom: "PCS",
+                uomConversions: [],
+              },
+            },
+            {
+              id: "soi-2",
+              productId: "prod-2",
+              orderedQty: 10,
+              uomCode: "PCS",
+              conversionFactor: 1,
+              orderedBaseQty: 10,
+              reservedBaseQty: 6,
+              dispatchedBaseQty: 0,
+              product: {
+                id: "prod-2",
+                sku: "SKU-2",
+                name: "Item 2",
+                baseUom: "PCS",
+                uomConversions: [],
+              },
+            },
+          ],
+        })),
+      },
+      inventoryBalance: { findMany: vi.fn(async () => []) },
+      inventoryReservation: { findMany: vi.fn(async () => []) },
+      deliveryOrderItem: { findMany: vi.fn(async () => []) },
+      pickingTask: {
+        findMany: vi.fn(async () => [
+          {
+            requiredBaseQty: 10,
+            pickedBaseQty: 0,
+            deliveryOrderItem: { salesOrderItemId: "soi-1" },
+          },
+          {
+            requiredBaseQty: 4,
+            pickedBaseQty: 1,
+            deliveryOrderItem: { salesOrderItemId: "soi-2" },
+          },
+        ]),
+      },
+    } as unknown as PrismaClient;
+
+    const detail = await getSalesOrderById(makeActor(), "so-1", mockDb);
+    expect(detail.items[0]?.freeReservedBaseQty).toBe(0);
+    expect(detail.items[1]?.freeReservedBaseQty).toBe(3);
   });
 });

@@ -198,7 +198,9 @@ export function MovementsReportClient({
           <option value="">{messages.reports.filters.allTypes}</option>
           {MOVEMENT_TYPES.map((t) => (
             <option key={t} value={t}>
-              {t}
+              {messages.inventory.movementTypeLabels[
+                t as keyof typeof messages.inventory.movementTypeLabels
+              ] ?? t}
             </option>
           ))}
         </select>
@@ -312,7 +314,11 @@ export function MovementsReportClient({
                         {formatDateTimeId(row.createdAt)}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge variant="secondary">{row.movementType}</Badge>
+                        <Badge variant="secondary">
+                          {messages.inventory.movementTypeLabels[
+                            row.movementType as keyof typeof messages.inventory.movementTypeLabels
+                          ] ?? row.movementType}
+                        </Badge>
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-mono text-xs font-medium">

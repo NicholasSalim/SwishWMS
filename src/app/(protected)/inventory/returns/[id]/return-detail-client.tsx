@@ -45,6 +45,7 @@ interface ReturnDetailProps {
   locations: Array<{ id: string; code: string; name: string; type: string }>;
   canManage: boolean;
   canComplete: boolean;
+  canCancel: boolean;
   requiresManagerApproval: boolean;
 }
 
@@ -53,6 +54,7 @@ export function ReturnDetailClient({
   locations,
   canManage,
   canComplete,
+  canCancel,
   requiresManagerApproval,
 }: ReturnDetailProps) {
   const router = useRouter();
@@ -207,7 +209,7 @@ export function ReturnDetailClient({
           ) : null}
 
           {(ret.status === "REGISTERED" || ret.status === "INSPECTED") &&
-          canManage ? (
+          canCancel ? (
             <Button
               variant="destructive"
               onClick={async () => {

@@ -1130,6 +1130,11 @@ export async function createDiscrepancy(
       "Untuk selisih EXCESS (kelebihan), jumlah aktual harus lebih besar dari jumlah diharapkan.",
     );
   }
+  if (input.type === "DAMAGED" && actualQty <= 0) {
+    throw validationError(
+      "Untuk selisih DAMAGED (rusak), jumlah aktual harus lebih besar dari nol.",
+    );
+  }
   if (input.type === "DAMAGED" && actualQty > expectedQty) {
     throw validationError(
       "Untuk selisih DAMAGED (rusak), jumlah aktual tidak boleh melebihi jumlah diharapkan. Laporkan sebagai EXCESS jika jumlah diterima melebihi pesanan.",
@@ -1396,6 +1401,20 @@ export async function cancelReceiving(
       data: { status: "CANCELLED" },
       select: { id: true, code: true, status: true },
     });
+
+    // Automatically close any OPEN discrepancies on the cancelled receiving session
+    // so they cannot remain permanently stuck OPEN in the manager review queue.
+    if (tx.discrepancy?.updateMany) {
+      await tx.discrepancy.updateMany({
+        where: { receivingId: existing.id, status: "OPEN" },
+        data: {
+          status: "REJECTED",
+          resolvedById: actor.userId,
+          resolvedAt: new Date(),
+          resolutionNote: "Sesi penerimaan dibatalkan.",
+        },
+      });
+    }
 
     await tx.inboundDelivery.update({
       where: { id: existing.inboundDeliveryId },

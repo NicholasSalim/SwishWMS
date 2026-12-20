@@ -182,7 +182,11 @@ export function ReceivingDetailClient({
     const savedTotal = Number((line.goodBaseQty + line.quarantineBaseQty).toFixed(6));
     setDiscActual(
       discType === "DAMAGED"
-        ? String(Number(line.quarantineBaseQty.toFixed(6)))
+        ? String(
+            line.quarantineBaseQty > 0
+              ? Number(line.quarantineBaseQty.toFixed(6))
+              : 1,
+          )
         : discType === "WRONG_ITEM"
           ? String(savedTotal > 0 ? savedTotal : 1)
           : String(savedTotal),
@@ -474,7 +478,7 @@ export function ReceivingDetailClient({
       toast.error(messages.inbound.discInvalidExcess);
       return;
     }
-    if (discType === "DAMAGED" && actualNum > expectedNum) {
+    if (discType === "DAMAGED" && (actualNum <= 0 || actualNum > expectedNum)) {
       toast.error(messages.inbound.discInvalidDamaged);
       return;
     }
@@ -815,7 +819,8 @@ export function ReceivingDetailClient({
         </Alert>
       ) : null}
 
-      {receiving.grn &&
+      {receiving.status === "CONFIRMED" &&
+      receiving.grn &&
       receiving.inboundDelivery.purchaseOrder.status === "PARTIALLY_RECEIVED" ? (
         <Alert variant="default">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -837,7 +842,7 @@ export function ReceivingDetailClient({
         </Alert>
       ) : null}
 
-      {openDiscrepanciesCount > 0 ? (
+      {receiving.status === "IN_PROGRESS" && openDiscrepanciesCount > 0 ? (
         <Alert variant="error">
           {messages.inbound.rcvOpenDiscrepancyWarning.replace(
             "{count}",

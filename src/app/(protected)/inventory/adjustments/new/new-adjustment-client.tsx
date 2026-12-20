@@ -13,9 +13,14 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useToast } from "@/components/ui/toast";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import {
-  STOCK_STATUS_VALUES,
   type StockStatusValue,
 } from "@/server/modules/inventory/inventory.schema";
+
+const ADJUSTABLE_STOCK_STATUSES: readonly StockStatusValue[] = [
+  "AVAILABLE",
+  "QUARANTINE",
+  "DAMAGED",
+];
 
 interface LineDraft {
   key: number;
@@ -275,7 +280,7 @@ export function NewAdjustmentClient({
                       }
                       className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
                     >
-                      {STOCK_STATUS_VALUES.map((st) => (
+                      {ADJUSTABLE_STOCK_STATUSES.map((st) => (
                         <option key={st} value={st}>
                           {messages.inventory.statusLabels[st]}
                         </option>

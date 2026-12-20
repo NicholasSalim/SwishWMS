@@ -39,8 +39,18 @@ export function NewEmployeeClient() {
   useEffect(() => {
     let active = true;
     fetch("/api/v1/admin/meta")
-      .then((res) => res.json())
-      .then((json: { roles?: OptionItem[]; warehouses?: OptionItem[] }) => {
+      .then(async (res) => {
+        const json = (await res.json()) as {
+          roles?: OptionItem[];
+          warehouses?: OptionItem[];
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          throw new Error(json.error?.message ?? messages.employees.metaLoadError);
+        }
+        return json;
+      })
+      .then((json) => {
         if (!active) return;
         setRoles(json.roles ?? []);
         setWarehouses(json.warehouses ?? []);

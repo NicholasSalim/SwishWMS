@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { getServerEnv } from "@/lib/env";
 import {
+  conflictError,
   unauthorizedError,
   validationError,
 } from "@/lib/errors";
@@ -228,47 +229,61 @@ export async function activateAccount(
       ? tokenRecord.targetEmail.toLowerCase()
       : null;
 
-  await db.$transaction(async (tx) => {
-    const claimed = await tx.accountToken.updateMany({
-      where: { id: tokenRecord.id, usedAt: null },
-      data: { usedAt: currentTime },
+  try {
+    await db.$transaction(async (tx) => {
+      const claimed = await tx.accountToken.updateMany({
+        where: { id: tokenRecord.id, usedAt: null },
+        data: { usedAt: currentTime },
+      });
+      if (claimed.count !== 1) {
+        throw validationError(
+          "Tautan aktivasi tidak valid atau sudah digunakan.",
+        );
+      }
+
+      const activated = await tx.user.updateMany({
+        where: { id: tokenRecord.userId, status: "PENDING_ACTIVATION" },
+        data: {
+          passwordHash,
+          status: "ACTIVE",
+          mustChangePassword: false,
+          activatedAt: currentTime,
+          ...(promotePendingEmail
+            ? { email: promotePendingEmail, pendingEmail: null }
+            : {}),
+        },
+      });
+      if (activated.count !== 1) {
+        throw validationError(
+          "Tautan aktivasi tidak valid atau akun sudah tidak berstatus menunggu aktivasi.",
+        );
+      }
+
+      await writeAuditLog(
+        {
+          actorId: tokenRecord.userId,
+          action: "ACCOUNT_ACTIVATED",
+          entityType: "User",
+          entityId: tokenRecord.userId,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+        tx,
+      );
     });
-    if (claimed.count !== 1) {
-      throw validationError(
-        "Tautan aktivasi tidak valid atau sudah digunakan.",
+  } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2002"
+    ) {
+      throw conflictError(
+        "Alamat email pemulihan sudah digunakan oleh akun lain. Hubungi Administrator Sistem.",
       );
     }
-
-    const activated = await tx.user.updateMany({
-      where: { id: tokenRecord.userId, status: "PENDING_ACTIVATION" },
-      data: {
-        passwordHash,
-        status: "ACTIVE",
-        mustChangePassword: false,
-        activatedAt: currentTime,
-        ...(promotePendingEmail
-          ? { email: promotePendingEmail, pendingEmail: null }
-          : {}),
-      },
-    });
-    if (activated.count !== 1) {
-      throw validationError(
-        "Tautan aktivasi tidak valid atau akun sudah tidak berstatus menunggu aktivasi.",
-      );
-    }
-
-    await writeAuditLog(
-      {
-        actorId: tokenRecord.userId,
-        action: "ACCOUNT_ACTIVATED",
-        entityType: "User",
-        entityId: tokenRecord.userId,
-        ipAddress: meta.ipAddress,
-        userAgent: meta.userAgent,
-      },
-      tx,
-    );
-  });
+    throw err;
+  }
 
   return {
     message: "Akun berhasil diaktifkan. Silakan masuk menggunakan email dan kata sandi Anda.",
@@ -422,50 +437,64 @@ export async function resetPasswordWithToken(
       ? tokenRecord.targetEmail.toLowerCase()
       : null;
 
-  await db.$transaction(async (tx) => {
-    const claimed = await tx.accountToken.updateMany({
-      where: { id: tokenRecord.id, usedAt: null },
-      data: { usedAt: currentTime },
+  try {
+    await db.$transaction(async (tx) => {
+      const claimed = await tx.accountToken.updateMany({
+        where: { id: tokenRecord.id, usedAt: null },
+        data: { usedAt: currentTime },
+      });
+      if (claimed.count !== 1) {
+        throw validationError(
+          "Tautan reset kata sandi tidak valid atau sudah digunakan.",
+        );
+      }
+
+      const updated = await tx.user.updateMany({
+        where: { id: tokenRecord.userId, status: "ACTIVE" },
+        data: {
+          passwordHash,
+          mustChangePassword: false,
+          ...(promotePendingEmail
+            ? { email: promotePendingEmail, pendingEmail: null }
+            : {}),
+        },
+      });
+      if (updated.count !== 1) {
+        throw validationError(
+          "Tautan reset kata sandi tidak valid atau akun sudah tidak aktif.",
+        );
+      }
+
+      await revokeAllUserSessions(tokenRecord.userId, "PASSWORD_RESET", {
+        now: currentTime,
+        db: tx,
+      });
+
+      await writeAuditLog(
+        {
+          actorId: tokenRecord.userId,
+          action: "PASSWORD_RESET_COMPLETED",
+          entityType: "User",
+          entityId: tokenRecord.userId,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+        tx,
+      );
     });
-    if (claimed.count !== 1) {
-      throw validationError(
-        "Tautan reset kata sandi tidak valid atau sudah digunakan.",
+  } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2002"
+    ) {
+      throw conflictError(
+        "Alamat email pemulihan sudah digunakan oleh akun lain. Hubungi Administrator Sistem.",
       );
     }
-
-    const updated = await tx.user.updateMany({
-      where: { id: tokenRecord.userId, status: "ACTIVE" },
-      data: {
-        passwordHash,
-        mustChangePassword: false,
-        ...(promotePendingEmail
-          ? { email: promotePendingEmail, pendingEmail: null }
-          : {}),
-      },
-    });
-    if (updated.count !== 1) {
-      throw validationError(
-        "Tautan reset kata sandi tidak valid atau akun sudah tidak aktif.",
-      );
-    }
-
-    await revokeAllUserSessions(tokenRecord.userId, "PASSWORD_RESET", {
-      now: currentTime,
-      db: tx,
-    });
-
-    await writeAuditLog(
-      {
-        actorId: tokenRecord.userId,
-        action: "PASSWORD_RESET_COMPLETED",
-        entityType: "User",
-        entityId: tokenRecord.userId,
-        ipAddress: meta.ipAddress,
-        userAgent: meta.userAgent,
-      },
-      tx,
-    );
-  });
+    throw err;
+  }
 
   await emailService.send({
     to: promotePendingEmail ?? tokenRecord.user.email,

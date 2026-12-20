@@ -140,7 +140,7 @@ export const createUomConversionSchema = z.object({
     .transform((v) => v.toUpperCase()),
   conversionFactor: z.coerce
     .number()
-    .positive("Faktor konversi harus lebih besar dari 0.")
+    .min(0.000001, "Faktor konversi minimal 0.000001.")
     .max(1_000_000),
 });
 

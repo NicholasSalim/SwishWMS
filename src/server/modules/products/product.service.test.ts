@@ -6,6 +6,7 @@ import {
   createProduct,
   generateInternalProductBarcode,
   listProducts,
+  setProductActive,
 } from "./product.service";
 
 const meta = { ipAddress: "127.0.0.1", userAgent: "vitest" };
@@ -227,5 +228,56 @@ describe("product.service", () => {
     expect(res.barcode.code).toMatch(/^SW-SKU001-[0-9A-F]{6}$/);
     expect(res.barcode.barcodeType).toBe("INTERNAL");
     expect(res.barcode.isPrimary).toBe(true);
+  });
+
+  it("prevents deactivating a product with OPEN receiving discrepancies or IN_PROGRESS receiving", async () => {
+    const makeProdDb = (overrides: Record<string, unknown>) => ({
+      product: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "prod-1",
+          sku: "SKU-001",
+          isActive: true,
+        }),
+      },
+      inventoryBalance: { findFirst: vi.fn().mockResolvedValue(null) },
+      inventoryReservation: { findFirst: vi.fn().mockResolvedValue(null) },
+      purchaseOrderItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      receivingItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      discrepancy: { findFirst: vi.fn().mockResolvedValue(null) },
+      putawayTask: { findFirst: vi.fn().mockResolvedValue(null) },
+      salesOrderItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      pickingTask: { findFirst: vi.fn().mockResolvedValue(null) },
+      internalTransferItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      stockCountItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      inventoryAdjustmentItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      returnOrderItem: { findFirst: vi.fn().mockResolvedValue(null) },
+      ...overrides,
+    });
+
+    await expect(
+      setProductActive(
+        warehouseAdmin,
+        "prod-1",
+        { isActive: false },
+        meta,
+        makeProdDb({
+          discrepancy: {
+            findFirst: vi.fn().mockResolvedValue({ id: "disc-1" }),
+          },
+        }) as never,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      setProductActive(
+        warehouseAdmin,
+        "prod-1",
+        { isActive: false },
+        meta,
+        makeProdDb({
+          receivingItem: { findFirst: vi.fn().mockResolvedValue({ id: "ri-1" }) },
+        }) as never,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
   });
 });

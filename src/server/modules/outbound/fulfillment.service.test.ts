@@ -751,4 +751,122 @@ describe("outbound fulfillment services (Slices 4.2–4.4)", () => {
     expect(pod.status).toBe("DELIVERED");
     expect(pod.recipientName).toBe("Budi Santoso");
   });
+
+  it("locks delivery_orders before picking_tasks in confirmPickingTask to prevent deadlock with cancelDeliveryOrder", async () => {
+    const rawSqlOrder: string[] = [];
+
+    const mockTx = {
+      $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
+        rawSqlOrder.push(strings.join(" "));
+        return [{ id: "row-1" }];
+      }),
+      pickingTask: {
+        findUnique: vi.fn(async () => ({
+          id: "pt-1",
+          code: "PCK-WH01-202612-0001",
+          warehouseId: "wh-1",
+          deliveryOrderId: "do-1",
+          deliveryOrderItemId: "doi-1",
+          reservationId: "res-1",
+          productId: "prod-1",
+          fromLocationId: "loc-a1",
+          toLocationId: "loc-stg",
+          fromLocation: { id: "loc-a1", code: "BIN-A1" },
+          toLocation: { id: "loc-stg", code: "STG-01" },
+          requiredBaseQty: 5,
+          pickedBaseQty: 0,
+          status: "PENDING",
+          deliveryOrder: {
+            id: "do-1",
+            code: "DO-WH01-202612-0001",
+            status: "PICKING",
+          },
+          deliveryOrderItem: {
+            id: "doi-1",
+            salesOrderItemId: "soi-1",
+          },
+          product: { id: "prod-1", sku: "SKU-1", baseUom: "PCS" },
+        })),
+        update: vi.fn(async () => ({
+          id: "pt-1",
+          code: "PCK-WH01-202612-0001",
+          status: "COMPLETED",
+          pickedBaseQty: 5,
+        })),
+        count: vi.fn(async () => 0),
+      },
+      location: {
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          warehouseId: "wh-1",
+        })),
+      },
+      inventoryBalance: {
+        upsert: vi.fn(async () => ({ id: "bal-1" })),
+        findUnique: vi.fn(async () => ({
+          id: "bal-1",
+          qtyOnHand: 10,
+          qtyReserved: 5,
+        })),
+        update: vi.fn(async () => ({ id: "bal-1" })),
+      },
+      inventoryMovement: {
+        findUnique: vi.fn(async () => null),
+        create: vi.fn(async () => ({ id: "mov-1" })),
+      },
+      inventoryReservation: {
+        findUnique: vi.fn(async () => ({
+          id: "res-1",
+          warehouseId: "wh-1",
+          locationId: "loc-a1",
+          productId: "prod-1",
+          qty: 5,
+          status: "ACTIVE",
+        })),
+        update: vi.fn(async () => ({ id: "res-1", status: "FULFILLED" })),
+      },
+      salesOrderItem: {
+        findUnique: vi.fn(async () => ({
+          id: "soi-1",
+          reservedBaseQty: 5,
+        })),
+        update: vi.fn(async () => ({ id: "soi-1", reservedBaseQty: 0 })),
+      },
+      deliveryOrderItem: {
+        update: vi.fn(async () => ({ id: "doi-1", pickedBaseQty: 5 })),
+      },
+      deliveryOrder: {
+        update: vi.fn(async () => ({ id: "do-1", status: "PICKED" })),
+      },
+      auditLog: {
+        create: vi.fn(async () => ({})),
+      },
+    };
+
+    const res = await confirmPickingTask(
+      makeActor(),
+      "pt-1",
+      {
+        pickedQty: 5,
+        scannedLocationCode: "BIN-A1",
+        scannedProductId: "prod-1",
+      },
+      META,
+      {
+        $transaction: vi.fn(
+          async (fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx),
+        ),
+      } as unknown as PrismaClient,
+    );
+
+    expect(res.pickingTask.status).toBe("COMPLETED");
+    const doLockIdx = rawSqlOrder.findIndex((sql) =>
+      sql.includes('"delivery_orders"'),
+    );
+    const ptLockIdx = rawSqlOrder.findIndex((sql) =>
+      sql.includes('"picking_tasks"'),
+    );
+    expect(doLockIdx).toBeGreaterThanOrEqual(0);
+    expect(ptLockIdx).toBeGreaterThan(doLockIdx);
+  });
 });

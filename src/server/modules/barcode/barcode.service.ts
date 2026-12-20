@@ -92,9 +92,9 @@ export async function lookupBarcode(
 
   const code = input.code.trim();
 
-  // 1. Check registered ProductBarcode (or exact SKU fallback)
-  const productBarcode = await db.productBarcode.findUnique({
-    where: { code },
+  // 1. Check registered ProductBarcode (case-insensitive) or exact SKU fallback
+  const productBarcode = await db.productBarcode.findFirst({
+    where: { code: { equals: code, mode: "insensitive" } },
     include: {
       product: {
         select: {

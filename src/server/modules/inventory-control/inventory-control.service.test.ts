@@ -4,13 +4,24 @@ import type { AuthenticatedActor } from "@/server/security/rbac";
 import {
   approveAndPostAdjustment,
   createAdjustment,
+  getAdjustmentById,
 } from "./adjustment.service";
+import { createAdjustmentSchema } from "./inventory-control.schema";
 import {
   approveStockCount,
   getStockCountById,
 } from "./stock-count.service";
-import { confirmTransfer, createTransfer } from "./transfer.service";
-import { completeReturn, createReturn, inspectReturn } from "./return.service";
+import {
+  cancelTransfer,
+  confirmTransfer,
+  createTransfer,
+} from "./transfer.service";
+import {
+  cancelReturn,
+  completeReturn,
+  createReturn,
+  inspectReturn,
+} from "./return.service";
 
 const META = { ipAddress: "127.0.0.1", userAgent: "vitest" };
 
@@ -945,5 +956,183 @@ describe("Phase 5 inventory control services", () => {
         mockDb,
       ),
     ).rejects.toThrow(/melebihi total jumlah yang pernah dikirim/i);
+  });
+
+  it("allows manager with discrepancy:approve to cancel DRAFT status-change transfer but blocks same-status location transfer", async () => {
+    const manager = makeActor({
+      userId: "user-mgr",
+      roles: ["WAREHOUSE_MANAGER"],
+      permissions: new Set(["discrepancy:approve"]),
+    });
+
+    const makeTransferDb = (fromStatus: string, toStatus: string) => {
+      const tx = {
+        internalTransfer: {
+          findUnique: vi.fn(async () => ({
+            id: "trf-1",
+            code: "TRF-WH01-202612-0001",
+            fromWarehouseId: "wh-1",
+            status: "DRAFT",
+            items: [{ fromStatus, toStatus }],
+          })),
+          update: vi.fn(async () => ({
+            id: "trf-1",
+            code: "TRF-WH01-202612-0001",
+            status: "CANCELLED",
+          })),
+        },
+        auditLog: { create: vi.fn(async () => ({})) },
+      };
+      return {
+        $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
+      } as unknown as PrismaClient;
+    };
+
+    const cancelled = await cancelTransfer(
+      manager,
+      "trf-1",
+      META,
+      makeTransferDb("QUARANTINE", "AVAILABLE"),
+    );
+    expect(cancelled.status).toBe("CANCELLED");
+
+    await expect(
+      cancelTransfer(
+        manager,
+        "trf-1",
+        META,
+        makeTransferDb("AVAILABLE", "AVAILABLE"),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("allows manager with return:approve to cancel INSPECTED SUPPLIER_RETURN/DISPOSAL return but blocks CUSTOMER_RETURN", async () => {
+    const manager = makeActor({
+      userId: "user-mgr",
+      roles: ["WAREHOUSE_MANAGER"],
+      permissions: new Set(["return:approve"]),
+    });
+
+    const makeReturnDb = (
+      type: "SUPPLIER_RETURN" | "CUSTOMER_RETURN",
+      disposition: "DISPOSAL" | "RESTOCK_AVAILABLE",
+    ) => {
+      const tx = {
+        returnOrder: {
+          findUnique: vi.fn(async () => ({
+            id: "ret-1",
+            code: "RET-WH01-202612-0001",
+            warehouseId: "wh-1",
+            type,
+            status: "INSPECTED",
+            items: [{ disposition }],
+          })),
+          update: vi.fn(async () => ({
+            id: "ret-1",
+            code: "RET-WH01-202612-0001",
+            status: "CANCELLED",
+          })),
+        },
+        auditLog: { create: vi.fn(async () => ({})) },
+      };
+      return {
+        $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
+      } as unknown as PrismaClient;
+    };
+
+    const cancelled = await cancelReturn(
+      manager,
+      "ret-1",
+      META,
+      makeReturnDb("SUPPLIER_RETURN", "DISPOSAL"),
+    );
+    expect(cancelled.status).toBe("CANCELLED");
+
+    await expect(
+      cancelReturn(
+        manager,
+        "ret-1",
+        META,
+        makeReturnDb("CUSTOMER_RETURN", "RESTOCK_AVAILABLE"),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("restricts adjustment schema stockStatus to AVAILABLE, QUARANTINE, and DAMAGED", () => {
+    const valid = createAdjustmentSchema.safeParse({
+      warehouseId: "wh-1",
+      reason: "Physical count correction",
+      items: [
+        {
+          locationId: "loc-1",
+          productId: "prod-1",
+          stockStatus: "QUARANTINE",
+          actualQty: 8,
+        },
+      ],
+    });
+    expect(valid.success).toBe(true);
+
+    for (const forbiddenStatus of ["STAGED", "IN_TRANSIT"]) {
+      const invalid = createAdjustmentSchema.safeParse({
+        warehouseId: "wh-1",
+        reason: "Should fail",
+        items: [
+          {
+            locationId: "loc-1",
+            productId: "prod-1",
+            stockStatus: forbiddenStatus,
+            actualQty: 5,
+          },
+        ],
+      });
+      expect(invalid.success).toBe(false);
+    }
+  });
+
+  it("computes canActorApproveBySoD accurately on getAdjustmentById for involved vs independent approvers", async () => {
+    const mockDb = {
+      inventoryAdjustment: {
+        findUnique: vi.fn(async () => ({
+          id: "adj-sod",
+          code: "ADJ-WH01-202612-0099",
+          status: "PENDING_APPROVAL",
+          reason: "Cycle count variance",
+          rejectionReason: null,
+          warehouseId: "wh-1",
+          requestedById: "user-req",
+          warehouse: { id: "wh-1", code: "WH01", name: "Gudang 1" },
+          stockCount: {
+            id: "sc-1",
+            code: "SC-WH01-202612-0001",
+            createdById: "user-creator",
+            countedById: "user-counter",
+            items: [{ countedById: "user-counter", recountedById: "user-recounter" }],
+          },
+          requestedBy: { id: "user-req", employeeCode: "EMP-1", fullName: "Req" },
+          approvedBy: null,
+          rejectedBy: null,
+          approvedAt: null,
+          rejectedAt: null,
+          postedAt: null,
+          createdAt: new Date("2026-12-10T00:00:00Z"),
+          items: [],
+        })),
+      },
+    } as unknown as PrismaClient;
+
+    const involvedRecounter = await getAdjustmentById(
+      makeActor({ userId: "user-recounter" }),
+      "adj-sod",
+      mockDb,
+    );
+    expect(involvedRecounter.canActorApproveBySoD).toBe(false);
+
+    const independentMgr = await getAdjustmentById(
+      makeActor({ userId: "user-mgr" }),
+      "adj-sod",
+      mockDb,
+    );
+    expect(independentMgr.canActorApproveBySoD).toBe(true);
   });
 });

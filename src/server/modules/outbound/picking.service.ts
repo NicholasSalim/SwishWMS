@@ -205,7 +205,18 @@ export async function confirmPickingTask(
   assertAuthorized(actor, { permission: "picking:execute" });
 
   return db.$transaction(async (tx) => {
+    // Lock delivery_orders BEFORE picking_tasks (matching cancelDeliveryOrder lock order)
+    // to prevent AB-BA deadlocks and stale deliveryOrder.status snapshots.
     if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
+      const taskRef = await tx.pickingTask.findUnique({
+        where: { id },
+        select: { deliveryOrderId: true },
+      });
+      if (taskRef) {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "delivery_orders" WHERE "id" = ${taskRef.deliveryOrderId} FOR UPDATE
+        `;
+      }
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "picking_tasks" WHERE "id" = ${id} FOR UPDATE
       `;
@@ -269,11 +280,9 @@ export async function confirmPickingTask(
       );
     }
 
-    // Lock parent DeliveryOrder and SalesOrderItem rows to prevent concurrent lost updates
+    // Lock parent SalesOrderItem row to prevent concurrent lost updates
+    // (delivery_orders is already locked FOR UPDATE above).
     if ("$queryRaw" in tx && typeof tx.$queryRaw === "function") {
-      await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id" FROM "delivery_orders" WHERE "id" = ${task.deliveryOrderId} FOR UPDATE
-      `;
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "sales_order_items" WHERE "id" = ${task.deliveryOrderItem.salesOrderItemId} FOR UPDATE
       `;

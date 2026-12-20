@@ -57,6 +57,7 @@ interface SoDetailProps {
       orderedQty: number;
       orderedBaseQty: number;
       reservedBaseQty: number;
+      freeReservedBaseQty?: number;
       dispatchedBaseQty: number;
       unreservedBaseQty: number;
       liveAvailableBaseQty: number;
@@ -277,7 +278,7 @@ export function SoDetailClient({
 
           {(so.status === "APPROVED" || so.status === "PARTIALLY_FULFILLED") &&
           canManageDo &&
-          so.items.some((i) => i.reservedBaseQty > 0) ? (
+          so.items.some((i) => (i.freeReservedBaseQty ?? i.reservedBaseQty) > 0) ? (
             <Link
               href={`/outbound/delivery-orders/new?salesOrderId=${so.id}`}
               className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"

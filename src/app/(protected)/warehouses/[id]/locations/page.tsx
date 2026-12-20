@@ -18,6 +18,14 @@ export default async function WarehouseLocationsPage({
   }
 
   const { id } = await params;
+  if (
+    !hasPermission(session.actor, "warehouse:manage") &&
+    !session.actor.warehouseIds.has(id)
+  ) {
+    return (
+      <ServerAlert message="Anda tidak memiliki akses ke gudang ini." />
+    );
+  }
   const canManage = canManageLocations(session.actor.permissions);
   return (
     <LocationsClient

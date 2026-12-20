@@ -205,6 +205,24 @@ describe("reports.service", () => {
     expect(result.outbound.totalSos).toBe(12);
     expect(result.outbound.deliveredShipments).toBe(6);
     expect(result.outbound.totalDispatchedUnits).toBe(210);
+    expect(db.goodsReceiptNote.count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          receiving: { status: "CONFIRMED" },
+        }),
+      }),
+    );
+    expect(db.inventoryMovement.aggregate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [
+            { movementType: "INBOUND_RECEIPT" },
+            { movementType: "REVERSAL", referenceType: "GRN_REVERSAL" },
+          ],
+        }),
+      }),
+    );
   });
 
   it("returns only permission-matched pending tasks on dashboard operational summary", async () => {

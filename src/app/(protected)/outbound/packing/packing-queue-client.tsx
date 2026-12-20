@@ -84,10 +84,7 @@ export function PackingQueueClient({
           <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
           <Input
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder={messages.outbound.doSearchPlaceholder}
             className="pl-9"
           />
@@ -95,10 +92,7 @@ export function PackingQueueClient({
 
         <select
           value={warehouseFilter}
-          onChange={(e) => {
-            setWarehouseFilter(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setWarehouseFilter(e.target.value)}
           aria-label={messages.outbound.soFilterWarehouseAria}
           className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
@@ -112,10 +106,8 @@ export function PackingQueueClient({
 
         <select
           value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label={messages.outbound.soAllStatuses}
           className="w-full max-w-full min-w-0 sm:w-auto h-9 rounded-md border border-input bg-input-bg px-3 text-sm text-foreground"
         >
           <option value="">{messages.outbound.soAllStatuses}</option>

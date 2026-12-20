@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { stockStatusSchema } from "@/server/modules/inventory/inventory.schema";
 
 export const ADJUSTMENT_STATUS_VALUES = [
   "DRAFT",
@@ -67,6 +66,16 @@ export const RETURN_DISPOSITION_VALUES = [
 export const returnDispositionSchema = z.enum(RETURN_DISPOSITION_VALUES);
 export type ReturnDispositionValue = z.infer<typeof returnDispositionSchema>;
 
+// --- Transferable / Manually Adjustable Stock Statuses ---
+export const TRANSFERABLE_STOCK_STATUS_VALUES = [
+  "AVAILABLE",
+  "QUARANTINE",
+  "DAMAGED",
+] as const;
+export const transferableStockStatusSchema = z.enum(
+  TRANSFERABLE_STOCK_STATUS_VALUES,
+);
+
 // --- Adjustments ---
 export const createAdjustmentSchema = z.object({
   warehouseId: z.string().trim().min(1, "Gudang wajib dipilih.").max(64),
@@ -77,7 +86,7 @@ export const createAdjustmentSchema = z.object({
       z.object({
         locationId: z.string().trim().min(1).max(64),
         productId: z.string().trim().min(1).max(64),
-        stockStatus: stockStatusSchema.default("AVAILABLE"),
+        stockStatus: transferableStockStatusSchema.default("AVAILABLE"),
         actualQty: z
           .number()
           .finite("Jumlah aktual tidak valid.")
@@ -172,15 +181,6 @@ export const listStockCountsQuerySchema = z.object({
 export type ListStockCountsQuery = z.infer<typeof listStockCountsQuerySchema>;
 
 // --- Internal Transfers & Status Dispositions ---
-export const TRANSFERABLE_STOCK_STATUS_VALUES = [
-  "AVAILABLE",
-  "QUARANTINE",
-  "DAMAGED",
-] as const;
-export const transferableStockStatusSchema = z.enum(
-  TRANSFERABLE_STOCK_STATUS_VALUES,
-);
-
 export const createTransferSchema = z.object({
   warehouseId: z.string().trim().min(1, "Gudang wajib dipilih.").max(64),
   notes: z.string().trim().max(1000).nullable().optional(),

@@ -1041,19 +1041,38 @@ export async function cancelReturn(
   meta: RequestMeta,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "return:manage" });
+  const canManage = hasPermission(actor, "return:manage");
+  const canApprove = hasPermission(actor, "return:approve");
+  if (!canManage && !canApprove) {
+    throw forbiddenError("Anda tidak memiliki izin untuk membatalkan retur barang.");
+  }
 
   return db.$transaction(async (tx) => {
     await lockReturnRow(tx, id);
     const ret = await tx.returnOrder.findUnique({
       where: { id },
-      select: { id: true, code: true, warehouseId: true, status: true },
+      select: {
+        id: true,
+        code: true,
+        type: true,
+        warehouseId: true,
+        status: true,
+        items: { select: { disposition: true } },
+      },
     });
     if (!ret) {
       throw notFoundError("Retur barang tidak ditemukan.");
     }
     if (!hasWarehouseAccess(actor, ret.warehouseId)) {
       throw forbiddenError("Anda tidak memiliki akses ke gudang retur ini.");
+    }
+    const requiresManagerApproval =
+      ret.type === "SUPPLIER_RETURN" ||
+      (ret.items ?? []).some((i) => i.disposition === "DISPOSAL");
+    if (!canManage && !requiresManagerApproval) {
+      throw forbiddenError(
+        "Anda tidak memiliki izin untuk membatalkan retur reguler ini.",
+      );
     }
     if (ret.status !== "REGISTERED" && ret.status !== "INSPECTED") {
       throw validationError(

@@ -391,6 +391,7 @@ export async function getPerformanceReport(
     db.goodsReceiptNote.count({
       where: {
         warehouseId: whFilter,
+        receiving: { status: "CONFIRMED" },
         ...(createdAt ? { confirmedAt: createdAt } : {}),
       },
     }),
@@ -410,7 +411,10 @@ export async function getPerformanceReport(
     db.inventoryMovement.aggregate({
       where: {
         warehouseId: whFilter,
-        movementType: "INBOUND_RECEIPT",
+        OR: [
+          { movementType: "INBOUND_RECEIPT" },
+          { movementType: "REVERSAL", referenceType: "GRN_REVERSAL" },
+        ],
         ...(createdAt ? { createdAt } : {}),
       },
       _sum: { qtyDelta: true },

@@ -449,8 +449,8 @@ export async function getSalesOrderById(
   const productIds = Array.from(new Set(so.items.map((i) => i.productId)));
   const itemIds = so.items.map((i) => i.id);
 
-  // Compute live available stock in STORAGE locations for each product in this warehouse
-  const [storageBalances, reservations, inFlightPickedBySoItem] =
+  // Compute live available stock in STORAGE locations and open picking allocations
+  const [storageBalances, reservations, inFlightPickedBySoItem, openPickingTasks] =
     await Promise.all([
       productIds.length > 0
         ? db.inventoryBalance.findMany({
@@ -482,7 +482,35 @@ export async function getSalesOrderById(
           })
         : [],
       getInFlightPickedBySoItem(db, itemIds),
+      itemIds.length > 0 && db.pickingTask?.findMany
+        ? db.pickingTask.findMany({
+            where: {
+              deliveryOrderItem: { salesOrderItemId: { in: itemIds } },
+              status: { in: ["PENDING", "IN_PROGRESS"] },
+            },
+            select: {
+              requiredBaseQty: true,
+              pickedBaseQty: true,
+              deliveryOrderItem: { select: { salesOrderItemId: true } },
+            },
+          })
+        : [],
     ]);
+
+  const allocatedBySoItem = new Map<string, number>();
+  for (const pt of openPickingTasks) {
+    const soItemId = pt.deliveryOrderItem.salesOrderItemId;
+    const rem = roundQty(
+      Math.max(
+        0,
+        decimalToNumber(pt.requiredBaseQty) - decimalToNumber(pt.pickedBaseQty),
+      ),
+    );
+    allocatedBySoItem.set(
+      soItemId,
+      roundQty((allocatedBySoItem.get(soItemId) ?? 0) + rem),
+    );
+  }
 
   const availableByProduct = new Map<string, number>();
   for (const bal of storageBalances) {
@@ -525,6 +553,9 @@ export async function getSalesOrderById(
             inFlightPickedBaseQty,
         ),
       );
+      const freeReservedBaseQty = roundQty(
+        Math.max(0, reservedBaseQty - (allocatedBySoItem.get(item.id) ?? 0)),
+      );
       return {
         id: item.id,
         product: item.product,
@@ -532,6 +563,7 @@ export async function getSalesOrderById(
         orderedQty: decimalToNumber(item.orderedQty),
         orderedBaseQty,
         reservedBaseQty,
+        freeReservedBaseQty,
         dispatchedBaseQty,
         unreservedBaseQty,
         liveAvailableBaseQty: availableByProduct.get(item.productId) ?? 0,

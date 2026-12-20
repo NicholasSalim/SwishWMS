@@ -234,6 +234,7 @@ export function DiscrepanciesClient({
                   const canAct =
                     canApprove &&
                     row.status === "OPEN" &&
+                    row.receiving.status === "IN_PROGRESS" &&
                     row.reportedBy.id !== currentUserId;
                   return (
                     <tr

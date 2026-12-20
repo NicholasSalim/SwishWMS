@@ -46,7 +46,7 @@ export default async function TransferDetailPage({
         items: transfer.items,
       }}
       canConfirm={canConfirm}
-      canCancel={canExecute}
+      canCancel={canExecute || (hasStatusChange && canApproveStatusChange)}
       requiresManagerApproval={hasStatusChange && !canConfirm && canExecute}
     />
   );

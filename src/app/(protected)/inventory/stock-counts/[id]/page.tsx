@@ -45,7 +45,10 @@ export default async function StockCountDetailPage({
         items: stockCount.items,
       }}
       canExecute={hasPermission(session.actor, "stock_count:execute")}
-      canApprove={hasPermission(session.actor, "stock_count:approve")}
+      canApprove={
+        hasPermission(session.actor, "stock_count:approve") &&
+        stockCount.canActorApproveBySoD
+      }
       canInvestigate={
         hasPermission(session.actor, "stock_count:approve") ||
         hasPermission(session.actor, "discrepancy:investigate")

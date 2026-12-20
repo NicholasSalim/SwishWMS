@@ -64,6 +64,7 @@ export default async function ReturnDetailPage({
       locations={locations}
       canManage={canManage}
       canComplete={canComplete}
+      canCancel={canManage || (canApprove && requiresManagerApproval)}
       requiresManagerApproval={
         requiresManagerApproval && !canComplete && canManage
       }

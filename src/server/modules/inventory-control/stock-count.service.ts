@@ -163,12 +163,21 @@ export async function getStockCountById(
     (count.status === "IN_PROGRESS" ||
       (count.status === "PENDING_REVIEW" && !canViewBlindSystemQty));
 
+  const involvedPerformerIds = new Set<string>([count.createdById]);
+  if (count.countedById) involvedPerformerIds.add(count.countedById);
+  for (const it of count.items) {
+    if (it.countedById) involvedPerformerIds.add(it.countedById);
+    if (it.recountedById) involvedPerformerIds.add(it.recountedById);
+  }
+  const canActorApproveBySoD = !involvedPerformerIds.has(actor.userId);
+
   return {
     id: count.id,
     code: count.code,
     type: count.type,
     isBlind: count.isBlind,
     hideSystemQty,
+    canActorApproveBySoD,
     status: count.status,
     notes: count.notes,
     warehouse: count.warehouse,
@@ -249,6 +258,7 @@ export async function createStockCount(
   const balanceWhere: Prisma.InventoryBalanceWhereInput = {
     warehouseId: warehouse.id,
     qtyOnHand: { gt: 0 },
+    status: { in: ["AVAILABLE", "QUARANTINE", "DAMAGED"] },
     ...(input.locationIds && input.locationIds.length > 0
       ? { locationId: { in: input.locationIds } }
       : {}),

@@ -464,19 +464,39 @@ export async function cancelTransfer(
   meta: RequestMeta,
   db: PrismaClient = defaultPrisma,
 ) {
-  assertAuthorized(actor, { permission: "transfer:execute" });
+  const canExecute = hasPermission(actor, "transfer:execute");
+  const canApproveStatusChange =
+    hasPermission(actor, "discrepancy:approve") ||
+    hasPermission(actor, "inventory.adjustment:approve");
+  if (!canExecute && !canApproveStatusChange) {
+    throw forbiddenError("Anda tidak memiliki izin untuk membatalkan transfer stok.");
+  }
 
   return db.$transaction(async (tx) => {
     await lockTransferRow(tx, id);
     const transfer = await tx.internalTransfer.findUnique({
       where: { id },
-      select: { id: true, code: true, fromWarehouseId: true, status: true },
+      select: {
+        id: true,
+        code: true,
+        fromWarehouseId: true,
+        status: true,
+        items: { select: { fromStatus: true, toStatus: true } },
+      },
     });
     if (!transfer) {
       throw notFoundError("Transfer stok tidak ditemukan.");
     }
     if (!hasWarehouseAccess(actor, transfer.fromWarehouseId)) {
       throw forbiddenError("Anda tidak memiliki akses ke gudang transfer ini.");
+    }
+    const hasStatusChange = (transfer.items ?? []).some(
+      (i) => i.fromStatus !== i.toStatus,
+    );
+    if (!canExecute && !hasStatusChange) {
+      throw forbiddenError(
+        "Anda tidak memiliki izin untuk membatalkan transfer lokasi standar.",
+      );
     }
     if (transfer.status !== "DRAFT") {
       throw validationError(

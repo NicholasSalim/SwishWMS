@@ -353,7 +353,7 @@ export async function createEmployee(
   const activationUrl = `${appUrl}/activate?token=${encodeURIComponent(rawToken)}`;
   await emailService.send({
     to: created.email,
-    subject: "SwishWMS â€” Aktivasi Akun Karyawan",
+    subject: "SwishWMS — Aktivasi Akun Karyawan",
     text: [
       `Halo ${created.fullName},`,
       "",
@@ -549,7 +549,7 @@ export async function updateEmployee(
   if (emailChanged && input.email) {
     await emailService.send({
       to: existing.email,
-      subject: "SwishWMS â€” Alamat Email Akun Anda Diperbarui",
+      subject: "SwishWMS — Alamat Email Akun Anda Diperbarui",
       text: [
         `Halo ${input.fullName ?? existing.fullName},`,
         "",
@@ -579,16 +579,22 @@ export async function deactivateEmployee(
   if (!target) {
     throw notFoundError("Akun karyawan tidak ditemukan.");
   }
+  if (target.status === "DEACTIVATED") {
+    throw validationError("Akun karyawan sudah berstatus nonaktif.");
+  }
 
   await db.$transaction(async (tx) => {
-    await tx.user.update({
-      where: { id: employeeId },
+    const updated = await tx.user.updateMany({
+      where: { id: employeeId, status: { not: "DEACTIVATED" } },
       data: {
         status: "DEACTIVATED",
         deactivatedAt: currentTime,
         pendingEmail: null,
       },
     });
+    if (updated.count !== 1) {
+      throw validationError("Akun karyawan sudah berstatus nonaktif.");
+    }
 
     await tx.accountToken.updateMany({
       where: { userId: employeeId, usedAt: null },
@@ -711,7 +717,7 @@ export async function reactivateEmployee(
   const activationUrl = `${appUrl}/activate?token=${encodeURIComponent(rawToken)}`;
   await emailService.send({
     to: target.email,
-    subject: "SwishWMS â€” Aktivasi Kembali Akun Karyawan",
+    subject: "SwishWMS — Aktivasi Kembali Akun Karyawan",
     text: [
       `Halo ${target.fullName},`,
       "",
@@ -796,13 +802,18 @@ export async function adminRecoverEmployee(
     // Invalidate existing password immediately so a compromised password cannot
     // re-authenticate while recovery is pending; hold any new email in pendingEmail
     // until the recovery link is redeemed.
-    await tx.user.update({
-      where: { id: target.id },
+    const updated = await tx.user.updateMany({
+      where: { id: target.id, status: target.status },
       data: {
         passwordHash: null,
         pendingEmail: emailChanged ? destinationEmail : null,
       },
     });
+    if (updated.count !== 1) {
+      throw conflictError(
+        "Status akun karyawan berubah saat pemulihan diproses. Silakan muat ulang dan coba lagi.",
+      );
+    }
 
     await tx.accountToken.updateMany({
       where: {
@@ -854,7 +865,7 @@ export async function adminRecoverEmployee(
 
   await emailService.send({
     to: destinationEmail,
-    subject: "SwishWMS â€” Pemulihan Akun Berbantuan Administrator",
+    subject: "SwishWMS — Pemulihan Akun Berbantuan Administrator",
     text: [
       `Halo ${target.fullName},`,
       "",
@@ -867,7 +878,7 @@ export async function adminRecoverEmployee(
   if (emailChanged) {
     await emailService.send({
       to: target.email,
-      subject: "SwishWMS â€” Email Pemulihan Diperbarui oleh Administrator",
+      subject: "SwishWMS — Email Pemulihan Diperbarui oleh Administrator",
       text: [
         `Halo ${target.fullName},`,
         "",

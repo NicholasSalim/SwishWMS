@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { AppError } from "@/lib/errors";
 import type { AuthenticatedActor } from "@/server/security/rbac";
 import {
+  cancelReceiving,
   confirmGrn,
   createDiscrepancy,
   createReceiving,
@@ -1216,5 +1217,134 @@ describe("receiving.service (receiving, discrepancies & GRN confirmation)", () =
         } as unknown as PrismaClient,
       ),
     ).rejects.toThrow(/kedatangan aktif lain/i);
+  });
+
+  it("auto-closes OPEN discrepancies as REJECTED when cancelReceiving cancels a receiving session", async () => {
+    const discUpdateMany = vi.fn(async () => ({ count: 2 }));
+    const rcvUpdate = vi.fn(async () => ({
+      id: "rcv-cancel",
+      code: "RCV-WH01-202612-0010",
+      status: "CANCELLED",
+    }));
+    const delUpdate = vi.fn(async () => ({ id: "del-10", status: "ARRIVED" }));
+    const auditCreate = vi.fn(async () => ({}));
+
+    const tx = {
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-cancel",
+          code: "RCV-WH01-202612-0010",
+          warehouseId: "wh-1",
+          inboundDeliveryId: "del-10",
+          status: "IN_PROGRESS",
+          grn: null,
+        })),
+        update: rcvUpdate,
+      },
+      discrepancy: {
+        updateMany: discUpdateMany,
+      },
+      inboundDelivery: {
+        update: delUpdate,
+      },
+      auditLog: { create: auditCreate },
+    };
+
+    const result = await cancelReceiving(
+      makeActor(),
+      "rcv-cancel",
+      META,
+      {
+        $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
+      } as unknown as PrismaClient,
+    );
+
+    expect(result.status).toBe("CANCELLED");
+    expect(discUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { receivingId: "rcv-cancel", status: "OPEN" },
+        data: expect.objectContaining({
+          status: "REJECTED",
+          resolutionNote: "Sesi penerimaan dibatalkan.",
+        }),
+      }),
+    );
+    expect(delUpdate).toHaveBeenCalledWith({
+      where: { id: "del-10" },
+      data: { status: "ARRIVED" },
+    });
+  });
+
+  it("rejects DAMAGED discrepancy with actualQty <= 0 while allowing positive damaged qty", async () => {
+    const baseDb = {
+      receiving: {
+        findUnique: vi.fn(async () => ({
+          id: "rcv-dmg",
+          code: "RCV-WH01-202612-0011",
+          warehouseId: "wh-1",
+          status: "IN_PROGRESS",
+          items: [
+            {
+              id: "ri-1",
+              productId: "prod-1",
+              expectedBaseQty: 10,
+              goodBaseQty: 8,
+              quarantineBaseQty: 2,
+            },
+          ],
+        })),
+      },
+      product: {
+        findUnique: vi.fn(async () => ({
+          id: "prod-1",
+          sku: "SKU-1",
+          name: "Item 1",
+        })),
+      },
+    } as unknown as PrismaClient;
+
+    await expect(
+      createDiscrepancy(
+        makeActor(),
+        {
+          receivingId: "rcv-dmg",
+          productId: "prod-1",
+          type: "DAMAGED",
+          expectedQty: 10,
+          actualQty: 0,
+          description: "Zero damaged should fail",
+        },
+        META,
+        baseDb,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    const created = { id: "disc-dmg-1", type: "DAMAGED", actualQty: 2, status: "OPEN" };
+    const okTx = {
+      discrepancy: {
+        findFirst: vi.fn(async () => null),
+        create: vi.fn(async () => created),
+      },
+      auditLog: { create: vi.fn(async () => ({})) },
+    };
+    const okDb = {
+      ...baseDb,
+      $transaction: vi.fn(async (fn: (t: typeof okTx) => Promise<unknown>) => fn(okTx)),
+    } as unknown as PrismaClient;
+
+    const res = await createDiscrepancy(
+      makeActor(),
+      {
+        receivingId: "rcv-dmg",
+        productId: "prod-1",
+        type: "DAMAGED",
+        expectedQty: 10,
+        actualQty: 2,
+        description: "2 units crushed",
+      },
+      META,
+      okDb,
+    );
+    expect(res).toEqual(created);
   });
 });

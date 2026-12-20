@@ -6,6 +6,7 @@ import {
   listLocations,
   listWarehouses,
   setLocationActive,
+  setWarehouseActive,
   updateLocation,
 } from "./warehouse.service";
 
@@ -306,6 +307,60 @@ describe("warehouse.service", () => {
         { level: "AISLE" },
         meta,
         db as never,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("prevents deactivating a warehouse with active STAGED/DISPATCHED shipments or OPEN discrepancies", async () => {
+    const makeWhDb = (overrides: Record<string, unknown>) => ({
+      warehouse: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "wh-1",
+          code: "WH01",
+          name: "Gudang Utama",
+          isActive: true,
+        }),
+      },
+      location: { count: vi.fn().mockResolvedValue(0) },
+      inventoryBalance: { findFirst: vi.fn().mockResolvedValue(null) },
+      purchaseOrder: { findFirst: vi.fn().mockResolvedValue(null) },
+      inboundDelivery: { findFirst: vi.fn().mockResolvedValue(null) },
+      discrepancy: { findFirst: vi.fn().mockResolvedValue(null) },
+      putawayTask: { findFirst: vi.fn().mockResolvedValue(null) },
+      salesOrder: { findFirst: vi.fn().mockResolvedValue(null) },
+      deliveryOrder: { findFirst: vi.fn().mockResolvedValue(null) },
+      shipment: { findFirst: vi.fn().mockResolvedValue(null) },
+      pickingTask: { findFirst: vi.fn().mockResolvedValue(null) },
+      internalTransfer: { findFirst: vi.fn().mockResolvedValue(null) },
+      stockCount: { findFirst: vi.fn().mockResolvedValue(null) },
+      inventoryAdjustment: { findFirst: vi.fn().mockResolvedValue(null) },
+      returnOrder: { findFirst: vi.fn().mockResolvedValue(null) },
+      ...overrides,
+    });
+
+    await expect(
+      setWarehouseActive(
+        adminActor,
+        "wh-1",
+        { isActive: false },
+        meta,
+        makeWhDb({
+          shipment: { findFirst: vi.fn().mockResolvedValue({ id: "shp-1" }) },
+        }) as never,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      setWarehouseActive(
+        adminActor,
+        "wh-1",
+        { isActive: false },
+        meta,
+        makeWhDb({
+          discrepancy: {
+            findFirst: vi.fn().mockResolvedValue({ id: "disc-1" }),
+          },
+        }) as never,
       ),
     ).rejects.toMatchObject({ statusCode: 400 });
   });

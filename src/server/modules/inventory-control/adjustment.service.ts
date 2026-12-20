@@ -129,7 +129,13 @@ export async function getAdjustmentById(
     include: {
       warehouse: { select: { id: true, code: true, name: true } },
       stockCount: {
-        select: { id: true, code: true, createdById: true, countedById: true },
+        select: {
+          id: true,
+          code: true,
+          createdById: true,
+          countedById: true,
+          items: { select: { countedById: true, recountedById: true } },
+        },
       },
       requestedBy: { select: { id: true, employeeCode: true, fullName: true } },
       approvedBy: { select: { id: true, employeeCode: true, fullName: true } },
@@ -151,10 +157,24 @@ export async function getAdjustmentById(
     throw forbiddenError("Anda tidak memiliki akses ke gudang penyesuaian ini.");
   }
 
+  const involvedPerformerIds = new Set<string>([adj.requestedById]);
+  if (adj.stockCount) {
+    involvedPerformerIds.add(adj.stockCount.createdById);
+    if (adj.stockCount.countedById) {
+      involvedPerformerIds.add(adj.stockCount.countedById);
+    }
+    for (const scItem of adj.stockCount.items) {
+      if (scItem.countedById) involvedPerformerIds.add(scItem.countedById);
+      if (scItem.recountedById) involvedPerformerIds.add(scItem.recountedById);
+    }
+  }
+  const canActorApproveBySoD = !involvedPerformerIds.has(actor.userId);
+
   return {
     id: adj.id,
     code: adj.code,
     status: adj.status,
+    canActorApproveBySoD,
     reason: adj.reason,
     rejectionReason: adj.rejectionReason,
     warehouse: adj.warehouse,

@@ -132,9 +132,9 @@ describe("employee.service", () => {
   it("deactivates target employee and immediately revokes all active sessions and unused tokens", async () => {
     const sessionUpdateMany = vi.fn().mockResolvedValue({ count: 3 });
     const accountTokenUpdateMany = vi.fn().mockResolvedValue({ count: 2 });
-    const userUpdate = vi.fn().mockResolvedValue({});
+    const userUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
     const tx = {
-      user: { update: userUpdate },
+      user: { updateMany: userUpdateMany },
       accountToken: { updateMany: accountTokenUpdateMany },
       session: { updateMany: sessionUpdateMany },
       auditLog: { create: vi.fn().mockResolvedValue({}) },
@@ -159,9 +159,9 @@ describe("employee.service", () => {
       now: () => fixedNow,
     });
 
-    expect(userUpdate).toHaveBeenCalledWith(
+    expect(userUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "emp-2" },
+        where: { id: "emp-2", status: { not: "DEACTIVATED" } },
         data: {
           status: "DEACTIVATED",
           deactivatedAt: fixedNow,
@@ -186,7 +186,7 @@ describe("employee.service", () => {
     const sessionUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
     const auditCreate = vi.fn().mockResolvedValue({});
     const tx = {
-      user: { update: vi.fn().mockResolvedValue({}) },
+      user: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       accountToken: {
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         create: vi.fn().mockResolvedValue({}),
@@ -229,8 +229,8 @@ describe("employee.service", () => {
       },
     );
 
-    expect(tx.user.update).toHaveBeenCalledWith({
-      where: { id: "emp-2" },
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: "emp-2", status: "ACTIVE" },
       data: { passwordHash: null, pendingEmail: "recovered@company.co.id" },
     });
     expect(sessionUpdateMany).toHaveBeenCalledTimes(1);
@@ -454,5 +454,73 @@ describe("employee.service", () => {
     expect(emailService.sent[0]?.text).toContain(
       "https://wms.example.com/activate?token=",
     );
+    expect(emailService.sent[0]?.subject).toContain("—");
+    expect(emailService.sent[0]?.subject).not.toContain("â€”");
+  });
+
+  it("rejects re-deactivating an already DEACTIVATED employee (400)", async () => {
+    const db = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "emp-2",
+          employeeCode: "EMP-0002",
+          email: "andi@company.co.id",
+          fullName: "Andi",
+          status: "DEACTIVATED",
+        }),
+      },
+    };
+
+    await expect(
+      deactivateEmployee(adminActor, "emp-2", meta, {
+        db: db as never,
+        emailService: new InMemoryEmailService(),
+        appUrl: "https://wms.example.com",
+        now: () => fixedNow,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("returns 409 conflict when adminRecoverEmployee races with concurrent status change", async () => {
+    const tx = {
+      user: {
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+    const db = {
+      $queryRaw: vi.fn().mockResolvedValue([
+        { count: 1, expires_at: new Date(fixedNow.getTime() + 60_000) },
+      ]),
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "emp-2",
+          email: "lost@company.co.id",
+          fullName: "Andi",
+          status: "ACTIVE",
+        }),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+
+    await expect(
+      adminRecoverEmployee(
+        adminActor,
+        "emp-2",
+        {
+          verificationNote: "Verifikasi KTP tatap muka",
+          newEmail: "recovered@company.co.id",
+        },
+        meta,
+        {
+          db: db as never,
+          emailService: new InMemoryEmailService(),
+          appUrl: "https://wms.example.com",
+          now: () => fixedNow,
+        },
+      ),
+    ).rejects.toMatchObject({ statusCode: 409 });
   });
 });

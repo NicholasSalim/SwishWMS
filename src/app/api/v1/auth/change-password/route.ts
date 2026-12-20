@@ -1,9 +1,11 @@
 import { unauthorizedError } from "@/lib/errors";
+import { localizeResponseMessage } from "@/i18n/server-en";
 import { withIdempotency } from "@/server/http/idempotency";
 import {
   assertSameOrigin,
   extractRequestMeta,
   getCurrentSession,
+  getRequestLocale,
   handleApiRoute,
   parseJsonBody,
 } from "@/server/http/route";
@@ -20,6 +22,7 @@ export async function POST(request: Request) {
 
     const input = await parseJsonBody(request, changePasswordSchema);
     const meta = extractRequestMeta(request);
+    const locale = await getRequestLocale();
     return withIdempotency(
       {
         request,
@@ -32,11 +35,14 @@ export async function POST(request: Request) {
       },
       async () => ({
         status: 200,
-        body: await changeOwnPassword(
-          session.actor,
-          session.sessionId,
-          input,
-          meta,
+        body: localizeResponseMessage(
+          await changeOwnPassword(
+            session.actor,
+            session.sessionId,
+            input,
+            meta,
+          ),
+          locale,
         ),
       }),
     );

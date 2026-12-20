@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -43,7 +44,10 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
   );
 
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const { submitting, run: runSubmit } = useSubmitLock();
+  const loadErrorRef = useRef(messages.employees.loadError);
+  loadErrorRef.current = messages.employees.loadError;
 
   useEffect(() => {
     let active = true;
@@ -54,7 +58,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
           error?: { message?: string };
         };
         if (!res.ok) {
-          throw new Error(json.error?.message ?? messages.employees.loadError);
+          throw new Error(json.error?.message ?? loadErrorRef.current);
         }
         return json.employee;
       }),
@@ -65,7 +69,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
           error?: { message?: string };
         };
         if (!res.ok) {
-          throw new Error(json.error?.message ?? messages.employees.loadError);
+          throw new Error(json.error?.message ?? loadErrorRef.current);
         }
         return json;
       }),
@@ -92,8 +96,9 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
       })
       .catch((err: unknown) => {
         if (!active) return;
+        setLoadFailed(true);
         toast.error(
-          err instanceof Error ? err.message : messages.employees.loadError,
+          err instanceof Error ? err.message : loadErrorRef.current,
         );
       })
       .finally(() => {
@@ -103,7 +108,7 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
     return () => {
       active = false;
     };
-  }, [employeeId, messages.employees.loadError, toast]);
+  }, [employeeId, toast]);
 
   function toggleSelection(list: string[], id: string): string[] {
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
@@ -181,6 +186,8 @@ export function EditEmployeeClient({ employeeId }: { employeeId: string }) {
               </div>
             </div>
           </div>
+        ) : loadFailed ? (
+          <Alert variant="error">{messages.employees.loadError}</Alert>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

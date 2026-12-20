@@ -340,6 +340,8 @@ export async function setWarehouseActive(
       openStockCount,
       openReturn,
       openAdjustment,
+      openShipment,
+      openDiscrepancy,
     ] = await Promise.all([
       db.location.count({ where: { warehouseId, isActive: true } }),
       db.inventoryBalance.findFirst({
@@ -419,6 +421,24 @@ export async function setWarehouseActive(
         },
         select: { id: true },
       }),
+      db.shipment?.findFirst
+        ? db.shipment.findFirst({
+            where: {
+              warehouseId,
+              status: { in: ["STAGED", "DISPATCHED"] },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      db.discrepancy?.findFirst
+        ? db.discrepancy.findFirst({
+            where: {
+              warehouseId,
+              status: "OPEN",
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
     ]);
 
     if (activeStock) {
@@ -436,7 +456,9 @@ export async function setWarehouseActive(
       openTransfer ||
       openStockCount ||
       openReturn ||
-      openAdjustment
+      openAdjustment ||
+      openShipment ||
+      openDiscrepancy
     ) {
       throw validationError(
         "Gudang tidak dapat dinonaktifkan karena masih memiliki dokumen atau tugas operasional yang aktif.",
