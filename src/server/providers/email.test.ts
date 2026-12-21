@@ -59,6 +59,7 @@ describe("EmailService", () => {
     process.env = {
       ...originalEnv,
       NODE_ENV: "production",
+      APP_URL: "https://wms.example.com",
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/swish_wms",
       SMTP_HOST: "",
     };

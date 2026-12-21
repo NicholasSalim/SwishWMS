@@ -92,31 +92,14 @@ export async function lookupBarcode(
 
   const code = input.code.trim();
 
-  // 1. Check registered ProductBarcode (case-insensitive) or exact SKU fallback
-  const productBarcode = await db.productBarcode.findFirst({
-    where: { code: { equals: code, mode: "insensitive" } },
-    include: {
-      product: {
-        select: {
-          id: true,
-          sku: true,
-          name: true,
-          baseUom: true,
-          isActive: true,
-        },
-      },
-    },
-  });
-
-  const resolvedProduct = productBarcode
-    ? {
-        product: productBarcode.product,
-        barcodeType: productBarcode.barcodeType,
-        uomCode: productBarcode.uomCode,
-      }
-    : await db.product
-        .findFirst({
-          where: { sku: { equals: code, mode: "insensitive" } },
+  // Execute independent barcode, SKU, location, and package lookups in parallel
+  // to avoid 3-4 sequential DB round-trips on warehouse floor scans while
+  // preserving exact precedence (productBarcode > product SKU > location > package).
+  const [productBarcode, productBySku, location, pkg] = await Promise.all([
+    db.productBarcode.findFirst({
+      where: { code: { equals: code, mode: "insensitive" } },
+      include: {
+        product: {
           select: {
             id: true,
             sku: true,
@@ -124,10 +107,62 @@ export async function lookupBarcode(
             baseUom: true,
             isActive: true,
           },
+        },
+      },
+    }),
+    db.product.findFirst({
+      where: { sku: { equals: code, mode: "insensitive" } },
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        baseUom: true,
+        isActive: true,
+      },
+    }),
+    db.location.findFirst({
+      where: {
+        warehouseId: input.warehouseId,
+        code: { equals: code, mode: "insensitive" },
+      },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        level: true,
+        type: true,
+        isActive: true,
+      },
+    }),
+    db.package && typeof db.package.findFirst === "function"
+      ? db.package.findFirst({
+          where: {
+            warehouseId: input.warehouseId,
+            code: { equals: code, mode: "insensitive" },
+          },
+          select: {
+            id: true,
+            code: true,
+            deliveryOrderId: true,
+            verifiedAt: true,
+          },
         })
-        .then((p) =>
-          p ? { product: p, barcodeType: "INTERNAL", uomCode: p.baseUom } : null,
-        );
+      : Promise.resolve(null),
+  ]);
+
+  const resolvedProduct = productBarcode
+    ? {
+        product: productBarcode.product,
+        barcodeType: productBarcode.barcodeType,
+        uomCode: productBarcode.uomCode,
+      }
+    : productBySku
+      ? {
+          product: productBySku,
+          barcodeType: "INTERNAL",
+          uomCode: productBySku.baseUom,
+        }
+      : null;
 
   if (resolvedProduct) {
     if (input.expectedKind !== "PRODUCT" && input.expectedKind !== "ANY") {
@@ -176,22 +211,6 @@ export async function lookupBarcode(
     };
   }
 
-  // 2. Check Warehouse Location code within the authorized warehouse
-  const location = await db.location.findFirst({
-    where: {
-      warehouseId: input.warehouseId,
-      code: { equals: code, mode: "insensitive" },
-    },
-    select: {
-      id: true,
-      code: true,
-      name: true,
-      level: true,
-      type: true,
-      isActive: true,
-    },
-  });
-
   if (location) {
     if (input.expectedKind !== "LOCATION" && input.expectedKind !== "ANY") {
       return {
@@ -237,23 +256,6 @@ export async function lookupBarcode(
       },
     };
   }
-
-  // 3. Check Packing Package code within the authorized warehouse
-  const pkg =
-    db.package && typeof db.package.findFirst === "function"
-      ? await db.package.findFirst({
-          where: {
-            code: { equals: code, mode: "insensitive" },
-            deliveryOrder: { warehouseId: input.warehouseId },
-          },
-          select: {
-            id: true,
-            code: true,
-            deliveryOrderId: true,
-            verifiedAt: true,
-          },
-        })
-      : null;
 
   if (pkg) {
     if (input.expectedKind !== "PACKAGE" && input.expectedKind !== "ANY") {

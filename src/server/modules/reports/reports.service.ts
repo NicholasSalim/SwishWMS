@@ -93,46 +93,53 @@ export async function getStockReport(
       : {}),
   };
 
-  // Compute per-product total available in allowed warehouses to identify low-stock SKUs accurately
-  // Include products that only have non-AVAILABLE balances (e.g. QUARANTINE/DAMAGED/STAGED -> 0 available)
-  const [groupedByStatus, balancesByProductStatus, productsWithMinStock] =
-    await Promise.all([
-      db.inventoryBalance.groupBy({
-        by: ["status"],
-        where: { warehouseId: { in: allowedWarehouseIds }, qtyOnHand: { gt: 0 } },
-        _sum: { qtyOnHand: true, qtyReserved: true },
-      }),
-      db.inventoryBalance.groupBy({
-        by: ["productId", "status"],
-        where: {
-          warehouseId: { in: allowedWarehouseIds },
-          qtyOnHand: { gt: 0 },
-        },
-        _sum: { qtyOnHand: true, qtyReserved: true },
-      }),
-      db.product.findMany({
-        where: { isActive: true, minStock: { gt: 0 } },
-        select: { id: true, minStock: true },
-        take: 5000,
-      }),
-    ]);
+  // Compute per-product & per-status totals in a single groupBy query to avoid
+  // scanning inventory_balances twice while identifying low-stock SKUs accurately.
+  const [balancesByProductStatus, productsWithMinStock] = await Promise.all([
+    db.inventoryBalance.groupBy({
+      by: ["productId", "status"],
+      where: {
+        warehouseId: { in: allowedWarehouseIds },
+        qtyOnHand: { gt: 0 },
+      },
+      _sum: { qtyOnHand: true, qtyReserved: true },
+    }),
+    db.product.findMany({
+      where: { isActive: true, minStock: { gt: 0 } },
+      select: { id: true, minStock: true },
+      take: 5000,
+    }),
+  ]);
+
+  let totalOnHand = 0;
+  let totalAvailable = 0;
+  let totalReserved = 0;
+  let totalQuarantine = 0;
+  let totalDamaged = 0;
+  let totalStaged = 0;
 
   const productsPresentInWarehouse = new Set<string>();
   const productAvailMap = new Map<string, number>();
   for (const b of balancesByProductStatus) {
     productsPresentInWarehouse.add(b.productId);
+    const onHand = decimalToNumber(b._sum.qtyOnHand);
+    const reserved = decimalToNumber(b._sum.qtyReserved);
+    totalOnHand = roundQty(totalOnHand + onHand);
+    totalReserved = roundQty(totalReserved + reserved);
+
     if (b.status === "AVAILABLE" || b.status === undefined) {
-      const avail = roundQty(
-        Math.max(
-          0,
-          decimalToNumber(b._sum.qtyOnHand) -
-            decimalToNumber(b._sum.qtyReserved),
-        ),
-      );
+      const avail = roundQty(Math.max(0, onHand - reserved));
+      totalAvailable = roundQty(totalAvailable + avail);
       productAvailMap.set(
         b.productId,
         roundQty((productAvailMap.get(b.productId) ?? 0) + avail),
       );
+    } else if (b.status === "QUARANTINE") {
+      totalQuarantine = roundQty(totalQuarantine + onHand);
+    } else if (b.status === "DAMAGED") {
+      totalDamaged = roundQty(totalDamaged + onHand);
+    } else if (b.status === "STAGED") {
+      totalStaged = roundQty(totalStaged + onHand);
     }
   }
 
@@ -177,29 +184,6 @@ export async function getStockReport(
     }),
     db.inventoryBalance.count({ where }),
   ]);
-
-  let totalOnHand = 0;
-  let totalAvailable = 0;
-  let totalReserved = 0;
-  let totalQuarantine = 0;
-  let totalDamaged = 0;
-  let totalStaged = 0;
-
-  for (const b of groupedByStatus) {
-    const onHand = decimalToNumber(b._sum.qtyOnHand);
-    const reserved = decimalToNumber(b._sum.qtyReserved);
-    totalOnHand = roundQty(totalOnHand + onHand);
-    totalReserved = roundQty(totalReserved + reserved);
-    if (b.status === "AVAILABLE") {
-      totalAvailable = roundQty(totalAvailable + Math.max(0, onHand - reserved));
-    } else if (b.status === "QUARANTINE") {
-      totalQuarantine = roundQty(totalQuarantine + onHand);
-    } else if (b.status === "DAMAGED") {
-      totalDamaged = roundQty(totalDamaged + onHand);
-    } else if (b.status === "STAGED") {
-      totalStaged = roundQty(totalStaged + onHand);
-    }
-  }
 
   return {
     rows: rows.map((r) => {
@@ -714,7 +698,12 @@ export async function getUserActivityReport(
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: {
+      select: {
+        id: true,
+        action: true,
+        entityType: true,
+        entityId: true,
+        createdAt: true,
         actor: { select: { id: true, employeeCode: true, fullName: true } },
         warehouse: { select: { id: true, code: true, name: true } },
       },

@@ -11,6 +11,13 @@ export type SentryTransactionEvent = Parameters<
   >
 >[0];
 
+export type SentryStreamedSpan = Parameters<
+  Extract<
+    NonNullable<NonNullable<Parameters<typeof Sentry.init>[0]>["beforeSendSpan"]>,
+    (span: never) => unknown
+  >
+>[0];
+
 const SENSITIVE_HEADER_PATTERN = /cookie|authorization|x-api-key/i;
 
 function scrubRequest(
@@ -123,4 +130,25 @@ export function scrubSentryTransaction(
     }
   }
   return event;
+}
+
+export function scrubSentrySpan(span: SentryStreamedSpan): SentryStreamedSpan {
+  if (typeof span.name === "string") {
+    span.name = scrubSensitiveString(span.name);
+  }
+  if (span.attributes && typeof span.attributes === "object") {
+    span.attributes = redactSensitiveData(
+      span.attributes,
+    ) as SentryStreamedSpan["attributes"];
+  }
+  if (Array.isArray(span.links)) {
+    for (const link of span.links) {
+      if (link.attributes && typeof link.attributes === "object") {
+        link.attributes = redactSensitiveData(
+          link.attributes,
+        ) as typeof link.attributes;
+      }
+    }
+  }
+  return span;
 }

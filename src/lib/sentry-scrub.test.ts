@@ -3,7 +3,9 @@ import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
 import {
   scrubSentryBreadcrumb,
   scrubSentryEvent,
+  scrubSentrySpan,
   scrubSentryTransaction,
+  type SentryStreamedSpan,
   type SentryTransactionEvent,
 } from "./sentry-scrub";
 
@@ -106,6 +108,47 @@ describe("sentry-scrub", () => {
     const scrubbed = scrubSentryBreadcrumb(crumb);
     expect(scrubbed.message).toBe("Navigating to /activate?token=[REDACTED]");
     expect(scrubbed.data?.url).toBe(
+      "https://wms.example.com/activate?token=[REDACTED]",
+    );
+  });
+
+  it("scrubs streamed spans via beforeSendSpan (Sentry v11 default traceLifecycle)", () => {
+    const span = {
+      trace_id: "trace-1",
+      span_id: "span-1",
+      name: "GET /reset-password?token=rst-stream-123",
+      start_timestamp: 1000,
+      status: "ok",
+      is_segment: true,
+      attributes: {
+        "url.full": "https://wms.example.com/reset-password?token=rst-stream-123",
+        "http.query": "?token=rst-stream-123&lang=id",
+        "http.request.header.cookie": "swish_wms_session=secret-cookie",
+        "http.request.header.authorization": "Bearer secret-jwt",
+      },
+      links: [
+        {
+          trace_id: "trace-0",
+          span_id: "span-0",
+          attributes: {
+            referer: "https://wms.example.com/activate?token=act-link-456",
+          },
+        },
+      ],
+    } as unknown as SentryStreamedSpan;
+
+    const scrubbed = scrubSentrySpan(span);
+
+    expect(scrubbed.name).toBe("GET /reset-password?token=[REDACTED]");
+    expect(scrubbed.attributes["url.full"]).toBe(
+      "https://wms.example.com/reset-password?token=[REDACTED]",
+    );
+    expect(scrubbed.attributes["http.query"]).toBe("?token=[REDACTED]&lang=id");
+    expect(scrubbed.attributes["http.request.header.cookie"]).toBe("[REDACTED]");
+    expect(scrubbed.attributes["http.request.header.authorization"]).toBe(
+      "[REDACTED]",
+    );
+    expect(scrubbed.links?.[0]?.attributes?.referer).toBe(
       "https://wms.example.com/activate?token=[REDACTED]",
     );
   });

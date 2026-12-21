@@ -389,6 +389,12 @@ export async function recordStockCountItems(
 
     const itemMap = new Map(count.items.map((i) => [i.id, i]));
     const now = new Date();
+    const updates: Array<{
+      id: string;
+      counted: number;
+      variance: number;
+      investigationNote?: string | null;
+    }> = [];
 
     for (const entry of input.items) {
       const item = itemMap.get(entry.itemId);
@@ -401,19 +407,33 @@ export async function recordStockCountItems(
       }
       const expected = decimalToNumber(item.expectedQty);
       const variance = roundQty(counted - expected);
-
-      await tx.stockCountItem.update({
-        where: { id: item.id },
-        data: {
-          countedQty: counted,
-          varianceQty: variance,
-          countedById: actor.userId,
-          countedAt: now,
-          ...(entry.investigationNote !== undefined
-            ? { investigationNote: entry.investigationNote }
-            : {}),
-        },
+      updates.push({
+        id: item.id,
+        counted,
+        variance,
+        investigationNote: entry.investigationNote,
       });
+    }
+
+    const UPDATE_CHUNK_SIZE = 25;
+    for (let i = 0; i < updates.length; i += UPDATE_CHUNK_SIZE) {
+      const chunk = updates.slice(i, i + UPDATE_CHUNK_SIZE);
+      await Promise.all(
+        chunk.map((u) =>
+          tx.stockCountItem.update({
+            where: { id: u.id },
+            data: {
+              countedQty: u.counted,
+              varianceQty: u.variance,
+              countedById: actor.userId,
+              countedAt: now,
+              ...(u.investigationNote !== undefined
+                ? { investigationNote: u.investigationNote }
+                : {}),
+            },
+          }),
+        ),
+      );
     }
 
     await tx.stockCount.update({
@@ -609,6 +629,12 @@ export async function recordStockRecount(
 
     const itemMap = new Map(count.items.map((i) => [i.id, i]));
     const now = new Date();
+    const recountUpdates: Array<{
+      id: string;
+      recount: number;
+      variance: number;
+      investigationNote?: string | null;
+    }> = [];
 
     for (const entry of input.items) {
       const item = itemMap.get(entry.itemId);
@@ -626,20 +652,34 @@ export async function recordStockRecount(
       }
       const expected = decimalToNumber(item.expectedQty);
       const variance = roundQty(recount - expected);
-
-      await tx.stockCountItem.update({
-        where: { id: item.id },
-        data: {
-          recountQty: recount,
-          varianceQty: variance,
-          needsRecount: false,
-          recountedById: actor.userId,
-          recountedAt: now,
-          ...(entry.investigationNote !== undefined
-            ? { investigationNote: entry.investigationNote }
-            : {}),
-        },
+      recountUpdates.push({
+        id: item.id,
+        recount,
+        variance,
+        investigationNote: entry.investigationNote,
       });
+    }
+
+    const UPDATE_CHUNK_SIZE = 25;
+    for (let i = 0; i < recountUpdates.length; i += UPDATE_CHUNK_SIZE) {
+      const chunk = recountUpdates.slice(i, i + UPDATE_CHUNK_SIZE);
+      await Promise.all(
+        chunk.map((u) =>
+          tx.stockCountItem.update({
+            where: { id: u.id },
+            data: {
+              recountQty: u.recount,
+              varianceQty: u.variance,
+              needsRecount: false,
+              recountedById: actor.userId,
+              recountedAt: now,
+              ...(u.investigationNote !== undefined
+                ? { investigationNote: u.investigationNote }
+                : {}),
+            },
+          }),
+        ),
+      );
     }
 
     await writeAuditLog(

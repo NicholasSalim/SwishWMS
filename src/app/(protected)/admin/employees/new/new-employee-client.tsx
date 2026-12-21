@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -35,10 +35,12 @@ export function NewEmployeeClient() {
     [],
   );
   const { submitting, run: runSubmit } = useSubmitLock();
+  const metaLoadErrorRef = useRef(messages.employees.metaLoadError);
+  metaLoadErrorRef.current = messages.employees.metaLoadError;
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/v1/admin/meta")
+    const controller = new AbortController();
+    fetch("/api/v1/admin/meta", { signal: controller.signal })
       .then(async (res) => {
         const json = (await res.json()) as {
           roles?: OptionItem[];
@@ -46,26 +48,31 @@ export function NewEmployeeClient() {
           error?: { message?: string };
         };
         if (!res.ok) {
-          throw new Error(json.error?.message ?? messages.employees.metaLoadError);
+          throw new Error(json.error?.message ?? metaLoadErrorRef.current);
         }
         return json;
       })
       .then((json) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setRoles(json.roles ?? []);
         setWarehouses(json.warehouses ?? []);
       })
-      .catch(() => {
-        if (!active) return;
-        toast.error(messages.employees.metaLoadError);
+      .catch((err: unknown) => {
+        if (
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === "AbortError")
+        ) {
+          return;
+        }
+        toast.error(metaLoadErrorRef.current);
       })
       .finally(() => {
-        if (active) setMetaLoading(false);
+        if (!controller.signal.aborted) setMetaLoading(false);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [messages.employees.metaLoadError, toast]);
+  }, [toast]);
 
   function toggleSelection(list: string[], id: string): string[] {
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];

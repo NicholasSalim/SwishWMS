@@ -9,12 +9,18 @@ export function useReportQuery<TPayload>({
   fallbackError,
   networkError,
   autoRefresh = true,
+  filterKey,
+  isFirstPage = true,
+  onResetPage,
 }: {
   endpoint: string;
   params: Record<string, string | undefined>;
   fallbackError: string;
   networkError: string;
   autoRefresh?: boolean;
+  filterKey?: string;
+  isFirstPage?: boolean;
+  onResetPage?: () => void;
 }) {
   const [data, setData] = useState<TPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -24,6 +30,9 @@ export function useReportQuery<TPayload>({
   const abortControllerRef = useRef<AbortController | null>(null);
   const authStoppedRef = useRef(false);
   const rateLimitUntilRef = useRef(0);
+  const prevFilterKeyRef = useRef(filterKey);
+  const onResetPageRef = useRef(onResetPage);
+  onResetPageRef.current = onResetPage;
   const fallbackRef = useRef(fallbackError);
   fallbackRef.current = fallbackError;
   const networkRef = useRef(networkError);
@@ -105,11 +114,18 @@ export function useReportQuery<TPayload>({
   );
 
   useEffect(() => {
+    if (filterKey !== undefined && prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      if (!isFirstPage && onResetPageRef.current) {
+        onResetPageRef.current();
+        return;
+      }
+    }
     void load(false);
     return () => {
       abortControllerRef.current?.abort();
     };
-  }, [load]);
+  }, [load, filterKey, isFirstPage]);
 
   useAutoRefresh(
     () => {

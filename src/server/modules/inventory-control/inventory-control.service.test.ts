@@ -660,6 +660,7 @@ describe("Phase 5 inventory control services", () => {
         findMany: vi.fn(async () => [
           {
             id: "b1",
+            productId: "prod-1",
             locationId: "loc-stg-1",
             status: "AVAILABLE",
             qtyOnHand: 10,

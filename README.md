@@ -94,6 +94,21 @@ Jangan pernah memasukkan file `.env` atau kredensial ke Git. Konfigurasikan vari
      ```
    Verifikasi integritas ledger setelah restore: periksa total `inventory_balances` dan `inventory_movements` serta akses `/api/health?deep=true`.
 
+## Prosedur Tanggap Insiden (Incident Response)
+
+Jika terjadi dugaan kebocoran kredensial, kompromi akun karyawan, atau anomali stok/audit:
+
+1. **Kontainmen Akun Segera**:
+   - Masuk sebagai `SYSTEM_ADMIN` → **Karyawan** → gunakan aksi **Cabut Semua Sesi** (`revoke-sessions`) atau **Nonaktifkan Karyawan** (`deactivate`) untuk segera memutus akses tanpa menghapus jejak audit.
+   - Untuk pencabutan massal darurat di level database: jalankan `UPDATE sessions SET revoked_at = NOW() WHERE revoked_at IS NULL;` via Supabase SQL Editor.
+2. **Rotasi Rahasia (Secret Rotation)**:
+   - Rotasi kredensial yang terdampak di **Netlify Environment Variables** dan **GitHub Environments (`production`, `production-backup`)**: `DATABASE_URL`, `DIRECT_URL`, `BACKUP_DATABASE_URL`, `SMTP_PASS`, `SENTRY_AUTH_TOKEN`, dan `BACKUP_ENCRYPTION_PASSPHRASE`.
+   - Picu redeploy Netlify setelah rotasi agar fungsi serverless memuat rahasia terbaru.
+3. **Preservasi Forensik & Audit**:
+   - Tabel `audit_logs` dan `inventory_movements` bersifat *append-only* (dilindungi trigger database `BEFORE UPDATE/DELETE/TRUNCATE`). Ekspor rentang waktu insiden dari `/admin/audit-logs` dan `/reports/movements` sebelum melakukan pemulihan data.
+4. **Pemulihan & Verifikasi**:
+   - Jika data terkorupsi, ikuti prosedur **Uji Pemulihan** di atas pada staging terlebih dahulu sebelum restore produksi, lalu verifikasi `GET /api/health?deep=true` dan kesesuaian saldo `inventory_balances`.
+
 ## Batasan yang Diketahui (Known Limitations)
 
 - Transfer stok saat ini mendukung pemindahan antar-lokasi di dalam gudang yang sama (transfer antar-gudang dicadangkan untuk pengembangan berikutnya).

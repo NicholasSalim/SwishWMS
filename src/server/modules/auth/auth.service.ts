@@ -68,24 +68,26 @@ export async function loginWithPassword(
   const { db, now } = resolveDeps(partialDeps);
   const currentTime = now();
 
-  await enforceRateLimit(
-    {
-      bucketKey: `login:ip:${meta.ipAddress}`,
-      maxRequests: 15,
-      windowSeconds: 15 * 60,
-    },
-    currentTime,
-    db,
-  );
-  await enforceRateLimit(
-    {
-      bucketKey: `login:email:${hashToken(input.email)}`,
-      maxRequests: 10,
-      windowSeconds: 15 * 60,
-    },
-    currentTime,
-    db,
-  );
+  await Promise.all([
+    enforceRateLimit(
+      {
+        bucketKey: `login:ip:${meta.ipAddress}`,
+        maxRequests: 15,
+        windowSeconds: 15 * 60,
+      },
+      currentTime,
+      db,
+    ),
+    enforceRateLimit(
+      {
+        bucketKey: `login:email:${hashToken(input.email)}`,
+        maxRequests: 10,
+        windowSeconds: 15 * 60,
+      },
+      currentTime,
+      db,
+    ),
+  ]);
 
   const user = await db.user.findUnique({
     where: { email: input.email },
@@ -298,24 +300,26 @@ export async function requestPasswordReset(
   const { db, emailService, appUrl, now } = resolveDeps(partialDeps);
   const currentTime = now();
 
-  await enforceRateLimit(
-    {
-      bucketKey: `forgot:ip:${meta.ipAddress}`,
-      maxRequests: 10,
-      windowSeconds: 15 * 60,
-    },
-    currentTime,
-    db,
-  );
-  await enforceRateLimit(
-    {
-      bucketKey: `forgot:email:${hashToken(input.email)}`,
-      maxRequests: 5,
-      windowSeconds: 15 * 60,
-    },
-    currentTime,
-    db,
-  );
+  await Promise.all([
+    enforceRateLimit(
+      {
+        bucketKey: `forgot:ip:${meta.ipAddress}`,
+        maxRequests: 10,
+        windowSeconds: 15 * 60,
+      },
+      currentTime,
+      db,
+    ),
+    enforceRateLimit(
+      {
+        bucketKey: `forgot:email:${hashToken(input.email)}`,
+        maxRequests: 5,
+        windowSeconds: 15 * 60,
+      },
+      currentTime,
+      db,
+    ),
+  ]);
 
   const startedAt = Date.now();
   const user = await db.user.findUnique({

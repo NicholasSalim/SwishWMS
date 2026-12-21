@@ -69,24 +69,18 @@ describe("reports.service", () => {
     const actor = makeActor();
     const db = {
       inventoryBalance: {
-        groupBy: vi
-          .fn()
-          .mockResolvedValueOnce([
-            {
-              status: "AVAILABLE",
-              _sum: { qtyOnHand: 15, qtyReserved: 5 },
-            },
-            {
-              status: "DAMAGED",
-              _sum: { qtyOnHand: 2, qtyReserved: 0 },
-            },
-          ])
-          .mockResolvedValueOnce([
-            {
-              productId: "prod-1",
-              _sum: { qtyOnHand: 15, qtyReserved: 5 },
-            },
-          ]),
+        groupBy: vi.fn().mockResolvedValueOnce([
+          {
+            productId: "prod-1",
+            status: "AVAILABLE",
+            _sum: { qtyOnHand: 15, qtyReserved: 5 },
+          },
+          {
+            productId: "prod-1",
+            status: "DAMAGED",
+            _sum: { qtyOnHand: 2, qtyReserved: 0 },
+          },
+        ]),
         findMany: vi.fn().mockResolvedValue([
           {
             id: "bal-1",

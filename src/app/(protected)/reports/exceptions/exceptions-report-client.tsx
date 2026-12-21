@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { ReportTabs } from "@/components/reports/report-tabs";
@@ -91,14 +91,15 @@ export function ExceptionsReportClient({
       dateFrom,
       dateTo,
     },
+    filterKey: `${warehouseId}|${dateFrom}|${dateTo}`,
+    isFirstPage: page === 1 && discrepancyPage === 1,
+    onResetPage: () => {
+      setPage(1);
+      setDiscrepancyPage(1);
+    },
     fallbackError: messages.reports.exceptions.loadError,
     networkError: messages.common.networkError,
   });
-
-  useEffect(() => {
-    setPage(1);
-    setDiscrepancyPage(1);
-  }, [warehouseId, dateFrom, dateTo]);
 
   function handleExportCsv() {
     if (!data || data.adjustments.length === 0) return;

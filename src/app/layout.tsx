@@ -8,6 +8,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: idMessages.app.title,
   description: idMessages.app.description,
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 const themeInitScript = `
@@ -29,10 +33,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className="dark" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-      </head>
-      <body className="min-h-dvh antialiased">
+      <body className="min-h-dvh antialiased" suppressHydrationWarning>
+        <script
+          id="swish-theme-init"
+          dangerouslySetInnerHTML={{ __html: themeInitScript }}
+        />
         <AppPreferencesProvider>
           <ToastProvider>
             <ConfirmDialogProvider>{children}</ConfirmDialogProvider>

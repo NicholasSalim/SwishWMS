@@ -52,14 +52,53 @@ export class SmtpEmailService implements EmailService {
     });
   }
 
+  private static isTransientError(err: unknown): boolean {
+    if (!err || typeof err !== "object") return false;
+    const e = err as { code?: unknown; responseCode?: unknown };
+    if (
+      typeof e.code === "string" &&
+      (e.code === "ECONNRESET" ||
+        e.code === "ETIMEDOUT" ||
+        e.code === "ESOCKET" ||
+        e.code === "ECONNECTION" ||
+        e.code === "EAI_AGAIN")
+    ) {
+      return true;
+    }
+    if (
+      typeof e.responseCode === "number" &&
+      e.responseCode >= 400 &&
+      e.responseCode < 500
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   async send(message: EmailMessage): Promise<void> {
-    await this.transporter.sendMail({
-      from: this.from,
-      to: message.to,
-      subject: message.subject,
-      text: message.text,
-      html: message.html,
-    });
+    const maxAttempts = 3;
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await this.transporter.sendMail({
+          from: this.from,
+          to: message.to,
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        });
+        return;
+      } catch (err) {
+        lastError = err;
+        if (attempt === maxAttempts || !SmtpEmailService.isTransientError(err)) {
+          throw err;
+        }
+        const jitterMs = Math.floor(Math.random() * 100);
+        const backoffMs = 250 * attempt + jitterMs;
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      }
+    }
+    throw lastError;
   }
 }
 

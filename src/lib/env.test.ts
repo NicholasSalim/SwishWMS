@@ -33,4 +33,27 @@ describe("getServerEnv", () => {
 
     expect(() => getServerEnv()).toThrow(/DATABASE_URL/);
   });
+
+  it("enforces https APP_URL and TLS DATABASE_URL in production runtime", () => {
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: "production",
+      CI: "",
+      APP_URL: "http://wms.example.com",
+      DATABASE_URL: "postgresql://user:pass@db.supabase.co:6543/postgres",
+    };
+
+    expect(() => getServerEnv()).toThrow(/APP_URL.*https:\/\/.*DATABASE_URL.*TLS/i);
+
+    resetServerEnvCacheForTests();
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: "production",
+      CI: "",
+      APP_URL: "https://swishwms.netlify.app",
+      DATABASE_URL:
+        "postgresql://user:pass@db.supabase.co:6543/postgres?sslmode=require&pgbouncer=true",
+    };
+    expect(getServerEnv().APP_URL).toBe("https://swishwms.netlify.app");
+  });
 });

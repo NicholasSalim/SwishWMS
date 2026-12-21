@@ -51,17 +51,19 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
   const { busyKey: pendingId, runFor } = useKeyedSubmitLock();
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/v1/product-categories?pageSize=100")
+    const controller = new AbortController();
+    fetch("/api/v1/product-categories?pageSize=100", {
+      signal: controller.signal,
+    })
       .then((res) => res.json())
       .then((json: { categories?: CategoryOption[] }) => {
-        if (active) setCategories(json.categories ?? []);
+        if (!controller.signal.aborted) setCategories(json.categories ?? []);
       })
       .catch(() => {
         // Non-fatal filter options fetch
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, []);
 

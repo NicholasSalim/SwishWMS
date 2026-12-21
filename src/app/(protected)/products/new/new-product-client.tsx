@@ -36,20 +36,22 @@ export function NewProductClient() {
   const { submitting, run: runSubmit } = useSubmitLock();
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/v1/product-categories?pageSize=100&isActive=true")
+    const controller = new AbortController();
+    fetch("/api/v1/product-categories?pageSize=100&isActive=true", {
+      signal: controller.signal,
+    })
       .then((res) => res.json())
       .then((json: { categories?: CategoryOption[] }) => {
-        if (active) setCategories(json.categories ?? []);
+        if (!controller.signal.aborted) setCategories(json.categories ?? []);
       })
       .catch(() => {
         // Handled cleanly as optional dropdown
       })
       .finally(() => {
-        if (active) setMetaLoading(false);
+        if (!controller.signal.aborted) setMetaLoading(false);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, []);
 

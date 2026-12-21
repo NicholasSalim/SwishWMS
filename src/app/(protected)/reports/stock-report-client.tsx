@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Download, Printer, Search } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { ReportTabs } from "@/components/reports/report-tabs";
@@ -88,13 +88,12 @@ export function StockReportClient({
       lowStockOnly: lowStockOnly ? "true" : undefined,
       search: debouncedSearch,
     },
+    filterKey: `${warehouseId}|${status}|${lowStockOnly}|${debouncedSearch}`,
+    isFirstPage: page === 1,
+    onResetPage: () => setPage(1),
     fallbackError: messages.reports.stock.loadError,
     networkError: messages.common.networkError,
   });
-
-  useEffect(() => {
-    setPage(1);
-  }, [warehouseId, status, lowStockOnly, debouncedSearch]);
 
   function handleExportCsv() {
     if (!data || data.rows.length === 0) return;

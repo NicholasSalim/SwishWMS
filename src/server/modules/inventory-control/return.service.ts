@@ -911,6 +911,58 @@ export async function completeReturn(
       );
     }
 
+    // Prefetch candidate balances once for SUPPLIER_RETURN to avoid N+1 queries inside the loop
+    const prefetchedBalancesByProduct = new Map<
+      string,
+      Array<{
+        id: string;
+        productId: string;
+        locationId: string;
+        status: "AVAILABLE" | "QUARANTINE" | "DAMAGED" | "STAGED" | "IN_TRANSIT";
+        freeQty: number;
+      }>
+    >();
+    if (ret.type === "SUPPLIER_RETURN" && ret.items.length > 0) {
+      const supplierProductIds = Array.from(
+        new Set(ret.items.map((i) => i.productId)),
+      );
+      const allCandidateBalances = await tx.inventoryBalance.findMany({
+        where: {
+          warehouseId: ret.warehouseId,
+          productId: { in: supplierProductIds },
+          status: { in: ["AVAILABLE", "QUARANTINE", "DAMAGED"] },
+          qtyOnHand: { gt: 0 },
+        },
+        orderBy: [{ id: "asc" }],
+        select: {
+          id: true,
+          productId: true,
+          locationId: true,
+          status: true,
+          qtyOnHand: true,
+          qtyReserved: true,
+        },
+      });
+      for (const bal of allCandidateBalances) {
+        const freeQty = roundQty(
+          Math.max(
+            0,
+            decimalToNumber(bal.qtyOnHand) - decimalToNumber(bal.qtyReserved),
+          ),
+        );
+        if (freeQty <= 0) continue;
+        const list = prefetchedBalancesByProduct.get(bal.productId) ?? [];
+        list.push({
+          id: bal.id,
+          productId: bal.productId,
+          locationId: bal.locationId,
+          status: bal.status,
+          freeQty,
+        });
+        prefetchedBalancesByProduct.set(bal.productId, list);
+      }
+    }
+
     for (const item of ret.items) {
       if (ret.type === "SUPPLIER_RETURN") {
         // Outbound return to supplier: deduct unreserved stock from warehouse balances
@@ -921,38 +973,18 @@ export async function completeReturn(
         }
 
         let remainingToDeduct = roundQty(decimalToNumber(item.returnedBaseQty));
-        const candidateBalances = await tx.inventoryBalance.findMany({
-          where: {
-            warehouseId: ret.warehouseId,
-            productId: item.productId,
-            status: { in: ["AVAILABLE", "QUARANTINE", "DAMAGED"] },
-            ...(item.targetLocationId
-              ? { locationId: item.targetLocationId }
-              : {}),
-            qtyOnHand: { gt: 0 },
-          },
-          orderBy: [{ id: "asc" }],
-          select: {
-            id: true,
-            locationId: true,
-            status: true,
-            qtyOnHand: true,
-            qtyReserved: true,
-          },
-        });
+        const allForProduct = prefetchedBalancesByProduct.get(item.productId) ?? [];
+        const candidateBalances = item.targetLocationId
+          ? allForProduct.filter((b) => b.locationId === item.targetLocationId)
+          : allForProduct;
 
         let seqIdx = 0;
         for (const bal of candidateBalances) {
           if (remainingToDeduct <= 0) break;
-          const freeQty = roundQty(
-            Math.max(
-              0,
-              decimalToNumber(bal.qtyOnHand) - decimalToNumber(bal.qtyReserved),
-            ),
-          );
-          if (freeQty <= 0) continue;
+          if (bal.freeQty <= 0) continue;
 
-          const deductQty = roundQty(Math.min(remainingToDeduct, freeQty));
+          const deductQty = roundQty(Math.min(remainingToDeduct, bal.freeQty));
+          bal.freeQty = roundQty(bal.freeQty - deductQty);
           seqIdx += 1;
           await postInventoryMovement(
             {
