@@ -1404,12 +1404,15 @@ export async function cancelReceiving(
 
     // Automatically close any OPEN discrepancies on the cancelled receiving session
     // so they cannot remain permanently stuck OPEN in the manager review queue.
+    // Leave resolvedById null (system auto-close) so cancelling by the original
+    // discrepancy reporter satisfies the DB CHECK constraint
+    // discrepancies_sod_resolver_neq_reporter.
     if (tx.discrepancy?.updateMany) {
       await tx.discrepancy.updateMany({
         where: { receivingId: existing.id, status: "OPEN" },
         data: {
           status: "REJECTED",
-          resolvedById: actor.userId,
+          resolvedById: null,
           resolvedAt: new Date(),
           resolutionNote: "Sesi penerimaan dibatalkan.",
         },

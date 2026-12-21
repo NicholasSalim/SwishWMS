@@ -1265,6 +1265,7 @@ describe("receiving.service (receiving, discrepancies & GRN confirmation)", () =
         where: { receivingId: "rcv-cancel", status: "OPEN" },
         data: expect.objectContaining({
           status: "REJECTED",
+          resolvedById: null,
           resolutionNote: "Sesi penerimaan dibatalkan.",
         }),
       }),
